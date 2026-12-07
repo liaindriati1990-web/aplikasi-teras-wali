@@ -454,7 +454,7 @@ TW.App = (() => {
   app.refreshShell = refreshShell;
   app.applyTheme = applyTheme;
 
-  async function pullAdminCloudData() {
+  async function pullAdminCloudData({ notifyEmpty = false } = {}) {
     if (TW.Config?.SYNC_ON_LOAD === false || !TW.DB.getSettings().apiUrl) return;
     try {
       const res = await TW.DB.syncFromGoogleSheets();
@@ -463,6 +463,8 @@ TW.App = (() => {
           refreshShell();
           app.render({ keepScroll: true });
         }
+      } else if (res.ok && res.empty && notifyEmpty && TW.Auth.getSession()?.role === 'admin') {
+        TW.UI.toast('Data peserta didik pada Google Sheets masih kosong. Buka Pengaturan → Akun & Koneksi Server lalu tekan "Simpan Data ke Server" agar Portal Siswa dapat digunakan.', 'warn');
       }
     } catch (e) {
       const msg = String(e?.message || '');
@@ -499,7 +501,7 @@ TW.App = (() => {
       buildShell();
       app.render();
       if (evt?.justLoggedIn) {
-        pullAdminCloudData();
+        pullAdminCloudData({ notifyEmpty: true });
         if (evt.isDefaultPassword) {
           TW.UI.toast('Anda masih memakai kata sandi bawaan. Segera ubah kata sandi melalui menu Pengaturan → Akun & Koneksi Server.', 'warn');
         }
@@ -531,7 +533,8 @@ TW.App = (() => {
           const res = await TW.DB.syncPublicMeta();
           if (res.ok && res.changed && !TW.Auth.getSession()) {
             const inputs = ['au-user', 'au-pin', 'au-siswa-user', 'au-siswa-pass'];
-            const typing = inputs.some((id) => document.getElementById(id)?.value);
+            const onSiswaTab = document.getElementById('sw-siswa')?.classList.contains('active');
+            const typing = onSiswaTab || inputs.some((id) => document.getElementById(id)?.value);
             if (!typing) start();
           }
         } catch (_) {}
