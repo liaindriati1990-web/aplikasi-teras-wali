@@ -250,12 +250,16 @@ TW.Auth = (() => {
         });
         onSuccess({ role: 'admin', justLoggedIn: true, isDefaultPassword: !!res.isDefaultPassword });
       } catch (ex) {
-        recordFail('admin');
-        $('#au-pin').value = '';
-        const leftNow = lockLeft('admin');
+        const msg = String(ex?.message || '');
+        const isInfraErr = /Koneksi ke Google Apps Script gagal|versi lama|Respons server|kode status HTTP|akhiran "\/dev"/i.test(msg);
+        if (!isInfraErr) {
+          recordFail('admin');
+          $('#au-pin').value = '';
+        }
+        const leftNow = isInfraErr ? 0 : lockLeft('admin');
         showErr('#au-pin-err', leftNow
           ? `Akses dikunci sementara selama ${leftNow} detik akibat percobaan gagal berulang.`
-          : (ex.message || 'Nama pengguna atau kata sandi tidak sesuai.'));
+          : (msg || 'Nama pengguna atau kata sandi tidak sesuai.'));
       } finally {
         btn.disabled = false;
       }
@@ -289,12 +293,16 @@ TW.Auth = (() => {
         });
         onSuccess({ role: 'siswa', justLoggedIn: true });
       } catch (ex) {
-        recordFail('siswa');
-        $('#au-siswa-pass').value = '';
-        const leftNow = lockLeft('siswa');
+        const msg = String(ex?.message || '');
+        const isInfraErr = /belum tersedia pada server|Koneksi ke Google Apps Script gagal|versi lama|Respons server|kode status HTTP|akhiran "\/dev"/i.test(msg);
+        if (!isInfraErr) {
+          recordFail('siswa');
+          $('#au-siswa-pass').value = '';
+        }
+        const leftNow = isInfraErr ? 0 : lockLeft('siswa');
         showErr('#au-siswa-err', leftNow
           ? `Akses dikunci sementara selama ${leftNow} detik akibat percobaan gagal berulang.`
-          : (ex.message || 'Identitas peserta didik atau kode akses tidak sesuai.'));
+          : (msg || 'Identitas peserta didik atau kode akses tidak sesuai.'));
       } finally {
         btn.disabled = false;
       }
