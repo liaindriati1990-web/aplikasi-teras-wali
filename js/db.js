@@ -193,13 +193,19 @@ TW.DB = (() => {
     TABLES.forEach((t) => {
       out[t] = Array.isArray(raw?.[t]) ? raw[t].filter((r) => r && typeof r === 'object' && r.id) : [];
     });
-    out.students = out.students.map((s) => ({
-      ...s,
-      tempatLahir: String(s.tempatLahir ?? ''),
-      tanggalLahir: String(s.tanggalLahir ?? ''),
-      catatanKhusus: String(s.catatanKhusus ?? ''),
-      kodeAkses: String(s.kodeAkses ?? '').trim(),
-    }));
+    out.students = out.students.map((s) => {
+      const digits = String(s.nisn ?? '').replace(/\D/g, '');
+      const cleanNisn = digits ? digits.padStart(10, '0') : '';
+      return {
+        ...s,
+        nisn: cleanNisn,
+        status: String(s.status || '').trim().toLowerCase() === 'pindah' ? 'Pindah' : 'Aktif',
+        tempatLahir: String(s.tempatLahir ?? ''),
+        tanggalLahir: String(s.tanggalLahir ?? ''),
+        catatanKhusus: String(s.catatanKhusus ?? ''),
+        kodeAkses: String(s.kodeAkses ?? '').trim(),
+      };
+    });
     const seen = new Map();
     out.attendance.forEach((r) => seen.set(`${r.tanggal}|${r.studentId}`, r));
     out.attendance = [...seen.values()];
@@ -310,12 +316,21 @@ TW.DB = (() => {
     try { localStorage.removeItem(DELETED_KEY); } catch (_) {}
   }
 
+  let lastAutoSyncWarnAt = 0;
   function scheduleAutoSync() {
     const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
     if (!url || !settings?.autoSync || typeof fetch !== 'function') return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
-      syncToGoogleSheets(url).catch((e) => console.warn('[TerasWali] Sinkronisasi otomatis tertunda:', e.message));
+      syncToGoogleSheets(url).catch((e) => {
+        const msg = String(e?.message || '');
+        console.warn('[TerasWali] Sinkronisasi otomatis tertunda:', msg);
+        const now = Date.now();
+        if (now - lastAutoSyncWarnAt > 30000 && /AUTH_REQUIRED|versi lama|\/dev|Anyone/i.test(msg)) {
+          lastAutoSyncWarnAt = now;
+          TW.UI?.toast?.(`Sinkronisasi ke server belum berhasil: ${msg}`, 'warn');
+        }
+      });
     }, 650);
   }
 
@@ -431,12 +446,17 @@ TW.DB = (() => {
     const code = String(secret || '').trim();
     if (!ident || !code) return null;
     const identDigits = ident.replace(/\D/g, '');
+    const hasLetters = /[a-zA-Z]/.test(ident);
+    const identNisn = (!hasLetters && identDigits.length >= 7 && identDigits.length <= 10)
+      ? identDigits.padStart(10, '0')
+      : '';
     const identLower = ident.toLowerCase().replace(/\s+/g, ' ');
     return activeStudents().find((s) => {
-      const byNisn = identDigits.length === 10 && s.nisn === identDigits;
-      const byNama = s.nama.trim().toLowerCase().replace(/\s+/g, ' ') === identLower;
+      const sNisn = String(s.nisn || '').replace(/\D/g, '').padStart(10, '0');
+      const byNisn = !!identNisn && sNisn === identNisn;
+      const byNama = String(s.nama || '').trim().toLowerCase().replace(/\s+/g, ' ') === identLower;
       if (!byNisn && !byNama) return false;
-      const expected = String(s.kodeAkses || '').trim() || s.nisn.slice(-4);
+      const expected = String(s.kodeAkses || '').trim() || (sNisn.length >= 4 ? sNisn.slice(-4) : '');
       return expected && code === expected;
     }) || null;
   }
