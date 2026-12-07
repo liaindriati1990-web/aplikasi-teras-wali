@@ -1,4 +1,4 @@
-/* TerasWali — Utils: fungsi bantu murni (tanggal, teks, CSV/Excel parser, kompresi logo) */
+/* TerasWali — Utils: fungsi bantu murni (tanggal, teks, parser CSV/TSV, kompresi gambar) */
 window.TW = window.TW || {};
 
 TW.Utils = (() => {
@@ -46,7 +46,7 @@ TW.Utils = (() => {
     return age >= 0 && age < 100 ? age : null;
   };
 
-  /** Normalisasi tanggal dari input CSV/Excel (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY) → YYYY-MM-DD. */
+  /** Normalisasi format tanggal dari CSV/Excel (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY) menjadi YYYY-MM-DD. */
   const normalizeDateStr = (raw) => {
     const s = String(raw ?? '').trim();
     if (!s) return '';
@@ -72,7 +72,7 @@ TW.Utils = (() => {
   const uid = (prefix = 'id') =>
     `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-  /** Hapus spasi/tanda baca; awalan 08 → 628 (juga 0xx, +62, 62 0xx). */
+  /** Menormalkan nomor telepon seluler ke format kode negara 628... */
   const normalizeWA = (raw) => {
     let d = String(raw ?? '').replace(/\D/g, '');
     if (d.startsWith('08')) d = '628' + d.slice(2);
@@ -115,7 +115,7 @@ TW.Utils = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  /** Parser pintar CSV / TSV (mendukung koma, titik-koma Excel Indonesia, dan Tab copy-paste spreadsheet). */
+  /** Parser CSV / TSV yang mendukung pemisah koma, titik-koma, dan tab. */
   function parseDelimited(rawText) {
     const text = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
     if (!text) return [];
@@ -156,17 +156,17 @@ TW.Utils = (() => {
     return rows;
   }
 
-  /** Kompres & perkecil logo yang diunggah (maks 240x240px PNG) agar ringan disimpan di localStorage. */
+  /** Mengubah ukuran dan mengompresi gambar logo (maksimal 240x240 px). */
   function compressImageFile(file, maxDim = 240) {
     return new Promise((resolve, reject) => {
       if (!file || !file.type.startsWith('image/')) {
-        return reject(new Error('Pilih berkas gambar (PNG, JPG, WebP, atau SVG).'));
+        return reject(new Error('Pilih berkas gambar dengan format PNG, JPG, WebP, atau SVG.'));
       }
       if (file.size > 8 * 1024 * 1024) {
-        return reject(new Error('Ukuran berkas gambar maksimal 8 MB.'));
+        return reject(new Error('Ukuran berkas gambar melebihi batas maksimal 8 MB.'));
       }
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+      reader.onerror = () => reject(new Error('Berkas gambar tidak dapat dibaca.'));
       reader.onload = () => {
         const img = new Image();
         img.onerror = () => reject(new Error('Format gambar tidak dapat dimuat.'));
