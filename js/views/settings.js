@@ -1,8 +1,8 @@
-/* Pengaturan (Halaman & Modal Terpadu — 4 Tab Harmonis):
- *  1. Identitas Guru Wali Kelas (Foto Guru Bebas Crop + Biodata & SK Guru)
- *  2. Identitas Sekolah (Instansi, Sekolah, NPSN, Kelas, Alamat Kop, Kepala Sekolah)
- *  3. Logo & Tema (Unggah Logo Instansi & Sekolah, Pratinjau Kop, & 5 Tema Warna Dinamis)
- *  4. Akun & Koneksi (Username + Sandi/PIN Wali Kelas, URL & Token Apps Script, & Cadangan/Reset Database)
+/* Pengaturan (Halaman & Modal Terpadu):
+ *  1. Identitas Wali Kelas (Foto Guru & Biodata Penugasan)
+ *  2. Identitas Satuan Pendidikan (Instansi, Sekolah, NPSN, Kelas, Alamat Kop, Kepala Sekolah)
+ *  3. Logo & Tema (Logo Instansi/Sekolah, Pratinjau Kop Surat, Tema Warna)
+ *  4. Akun & Koneksi Server (Nama Pengguna & Kata Sandi Server, URL Web App, Cadangan Data)
  */
 window.TW = window.TW || {};
 TW.Views = TW.Views || {};
@@ -12,18 +12,18 @@ TW.Views.settings = {
   activeTab: 'guru',
 
   THEMES: [
-    { id: 'emerald', name: 'Zamrud Nusantara', desc: 'Hijau zamrud segar & profesional', swatch: 'from-emerald-600 to-teal-700' },
-    { id: 'royal',   name: 'Biru Akademia',    desc: 'Biru safir tegas & modern',        swatch: 'from-blue-600 to-indigo-700' },
-    { id: 'teal',    name: 'Toska Samudra',    desc: 'Toska tenang & berwibawa',         swatch: 'from-teal-600 to-sky-700' },
-    { id: 'amber',   name: 'Kencana Pendidikan', desc: 'Emas hangat & energik',          swatch: 'from-amber-600 to-orange-700' },
-    { id: 'violet',  name: 'Ungu Cendekia',    desc: 'Ungu kreatif & elegan',            swatch: 'from-violet-600 to-indigo-800' },
+    { id: 'emerald', name: 'Hijau Zamrud',      desc: 'Nuansa hijau profesional dan sejuk', swatch: 'from-emerald-600 to-teal-700' },
+    { id: 'royal',   name: 'Biru Akademia',     desc: 'Nuansa biru resmi dan modern',       swatch: 'from-blue-600 to-indigo-700' },
+    { id: 'teal',    name: 'Hijau Toska',       desc: 'Nuansa toska tenang dan berwibawa',  swatch: 'from-teal-600 to-sky-700' },
+    { id: 'amber',   name: 'Kuning Keemasan',   desc: 'Nuansa emas hangat dan tegas',       swatch: 'from-amber-600 to-orange-700' },
+    { id: 'violet',  name: 'Ungu Cendekia',     desc: 'Nuansa ungu elegan dan terstruktur', swatch: 'from-violet-600 to-indigo-800' },
   ],
 
   TABS: [
-    { id: 'guru',         label: 'Identitas Guru Wali Kelas', ico: 'user-check' },
-    { id: 'sekolah',      label: 'Identitas Sekolah',         ico: 'landmark' },
-    { id: 'logo_tema',    label: 'Logo & Tema',               ico: 'palette' },
-    { id: 'akun_koneksi', label: 'Akun & Koneksi',            ico: 'key-round' },
+    { id: 'guru',         label: 'Identitas Wali Kelas',       ico: 'user-check' },
+    { id: 'sekolah',      label: 'Identitas Satuan Pendidikan', ico: 'landmark' },
+    { id: 'logo_tema',    label: 'Logo & Tema Tampilan',        ico: 'palette' },
+    { id: 'akun_koneksi', label: 'Akun & Koneksi Server',       ico: 'key-round' },
   ],
 
   openModal(initialTab = 'guru') {
@@ -58,14 +58,14 @@ TW.Views.settings = {
             ${teacherAvatarHTML(cfg, 'h-16 w-16', 'text-lg')}
             <div>
               <span class="glass-chip inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold">
-                ${icon('sparkles', 'h-3 w-3')} Konfigurasi Terpadu Ruang Kerja
+                ${icon('sliders-horizontal', 'h-3 w-3')} Konfigurasi Sistem
               </span>
               <h1 class="mt-1.5 text-2xl font-extrabold text-white">${esc(cfg.namaWali)}</h1>
               <p class="text-xs text-white/85">${esc(cfg.mapelWali || 'Wali Kelas')} · Kelas ${esc(cfg.kelas)} · ${esc(cfg.sekolah)}</p>
             </div>
           </div>
           <button type="button" class="btn glass-chip btn-sm self-start sm:self-auto" id="st-open-modal">
-            ${icon('maximize-2', 'h-3.5 w-3.5')} Buka dalam Modal
+            ${icon('maximize-2', 'h-3.5 w-3.5')} Buka dalam Dialog
           </button>
         </div>
       </div>
@@ -111,14 +111,13 @@ TW.Views.settings = {
       TW.UI.refreshIcons();
     }
 
-    /* ---------------- TAB 1: IDENTITAS GURU WALI KELAS ---------------- */
     function renderGuru(pane, cfg) {
       pane.innerHTML = `
         <div class="grid gap-5 lg:grid-cols-12">
           <section class="card overflow-hidden lg:col-span-5">
             <div class="band-brand px-5 py-3.5">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('camera', 'h-4 w-4')} Foto Profil Guru Wali Kelas</h2>
-              <p class="text-xs opacity-85">Mendukung pemotongan area bebas (Freeform Crop) &amp; rotasi</p>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('camera', 'h-4 w-4')} Foto Profil Wali Kelas</h2>
+              <p class="text-xs opacity-85">Mendukung penyesuaian bidang pemotongan dan rotasi gambar</p>
             </div>
             <div class="flex flex-col items-center p-6 text-center">
               <div class="relative mb-4">
@@ -132,27 +131,27 @@ TW.Views.settings = {
 
               <div class="mt-5 flex flex-wrap justify-center gap-2">
                 <button type="button" class="btn btn-primary btn-sm" id="gr-crop-new">
-                  ${icon('crop', 'h-3.5 w-3.5')} ${cfg.fotoWali ? 'Ganti & Crop Foto' : 'Unggah & Crop Foto'}
+                  ${icon('crop', 'h-3.5 w-3.5')} ${cfg.fotoWali ? 'Ganti Foto' : 'Unggah Foto'}
                 </button>
                 ${cfg.fotoWali ? `
-                  <button type="button" class="btn btn-soft btn-sm" id="gr-recrop">${icon('sliders', 'h-3.5 w-3.5')} Crop Ulang</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="gr-recrop">${icon('sliders', 'h-3.5 w-3.5')} Sesuaikan Potongan</button>
                   <button type="button" class="btn btn-warn btn-sm" id="gr-del-foto">${icon('trash-2', 'h-3.5 w-3.5')} Hapus</button>` : ''}
               </div>
               <p class="mt-3 text-xs leading-relaxed text-slate-500">
-                Foto guru otomatis ditampilkan di Sidebar kiri, Topbar atas, Dasbor, dan Layar Login kelas.
+                Foto profil ditampilkan pada panel navigasi, bilah atas, dasbor utama, dan halaman masuk.
               </p>
             </div>
           </section>
 
           <section class="card overflow-hidden lg:col-span-7">
             <div class="band-slate px-5 py-3.5">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">${icon('badge-check', 'h-4 w-4 text-brand')} Data Identitas &amp; Penugasan Guru</h2>
-              <p class="text-xs text-slate-600">Digunakan otomatis pada blok pengesahan laporan &amp; templat pesan orang tua</p>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">${icon('badge-check', 'h-4 w-4 text-brand')} Identitas &amp; Penugasan Guru</h2>
+              <p class="text-xs text-slate-600">Digunakan pada lembar pengesahan laporan resmi dan pesan komunikasi orang tua</p>
             </div>
             <form id="gr-form" class="grid gap-3.5 p-5" autocomplete="off">
               <div>
-                <label class="label" for="g-nama">Nama Lengkap &amp; Gelar Guru *</label>
-                <input class="input" id="g-nama" name="namaWali" placeholder="mis. Budi Hartono, S.Pd., Gr." value="${esc(cfg.namaWali)}">
+                <label class="label" for="g-nama">Nama Lengkap beserta Gelar *</label>
+                <input class="input" id="g-nama" name="namaWali" placeholder="Contoh: Budi Hartono, S.Pd., Gr." value="${esc(cfg.namaWali)}">
               </div>
               <div class="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -160,8 +159,8 @@ TW.Views.settings = {
                   <input class="input font-mono" id="g-nip" name="nipWali" placeholder="1990xxxxxxxxxxxxxx" value="${esc(cfg.nipWali || '')}">
                 </div>
                 <div>
-                  <label class="label" for="g-mapel">Jabatan / Mata Pelajaran Ampuan</label>
-                  <input class="input" id="g-mapel" name="mapelWali" placeholder="mis. Guru IPA & Wali Kelas" value="${esc(cfg.mapelWali || '')}">
+                  <label class="label" for="g-mapel">Jabatan / Mata Pelajaran</label>
+                  <input class="input" id="g-mapel" name="mapelWali" placeholder="Contoh: Guru IPA & Wali Kelas" value="${esc(cfg.mapelWali || '')}">
                 </div>
               </div>
               <div class="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2">
@@ -170,7 +169,7 @@ TW.Views.settings = {
                   <input class="input font-mono text-xs" id="g-sk" name="nomorSkGuruWali" placeholder="800/042/SMPN1/VII/2026" value="${esc(cfg.nomorSkGuruWali || '')}">
                 </div>
                 <div>
-                  <label class="label" for="g-sktgl">Tanggal SK Guru Wali</label>
+                  <label class="label" for="g-sktgl">Tanggal Penetapan SK</label>
                   <input class="input font-mono text-xs" id="g-sktgl" type="date" name="tanggalSkGuruWali" value="${esc(cfg.tanggalSkGuruWali || '')}">
                 </div>
               </div>
@@ -182,7 +181,7 @@ TW.Views.settings = {
         </div>`;
 
       pane.querySelector('#gr-crop-new').addEventListener('click', async () => {
-        const cropped = await openPhotoCropper({ initialSrc: '', title: 'Unggah & Crop Bebas Foto Guru' });
+        const cropped = await openPhotoCropper({ initialSrc: '', title: 'Unggah dan Sesuaikan Foto Guru' });
         if (cropped) {
           DB.saveSettings({ fotoWali: cropped });
           TW.App.refreshShell();
@@ -193,24 +192,24 @@ TW.Views.settings = {
       });
 
       pane.querySelector('#gr-recrop')?.addEventListener('click', async () => {
-        const cropped = await openPhotoCropper({ initialSrc: cfg.fotoWali, title: 'Sesuaikan Ulang Crop Foto Guru' });
+        const cropped = await openPhotoCropper({ initialSrc: cfg.fotoWali, title: 'Sesuaikan Potongan Foto Guru' });
         if (cropped) {
           DB.saveSettings({ fotoWali: cropped });
           TW.App.refreshShell();
           if (!inModal && TW.App.route === 'settings') TW.App.render({ keepScroll: true });
           else renderAll();
-          TW.UI.toast('Crop foto guru diperbarui.');
+          TW.UI.toast('Potongan foto guru diperbarui.');
         }
       });
 
       pane.querySelector('#gr-del-foto')?.addEventListener('click', async () => {
-        const ok = await TW.UI.confirm({ title: 'Hapus Foto Guru?', message: 'Foto profil akan dikembalikan ke inisial nama.', confirmText: 'Hapus Foto', danger: true });
+        const ok = await TW.UI.confirm({ title: 'Hapus Foto Guru', message: 'Foto profil akan dihapus dan dikembalikan ke tampilan inisial nama.', confirmText: 'Hapus Foto', danger: true });
         if (ok) {
           DB.saveSettings({ fotoWali: '' });
           TW.App.refreshShell();
           if (!inModal && TW.App.route === 'settings') TW.App.render({ keepScroll: true });
           else renderAll();
-          TW.UI.toast('Foto guru dihapus.', 'info');
+          TW.UI.toast('Foto guru telah dihapus.', 'info');
         }
       });
 
@@ -227,22 +226,21 @@ TW.Views.settings = {
         TW.App.refreshShell();
         if (!inModal && TW.App.route === 'settings') TW.App.render({ keepScroll: true });
         else renderAll();
-        TW.UI.toast('Identitas Guru Wali Kelas berhasil disimpan.');
+        TW.UI.toast('Identitas wali kelas berhasil disimpan.');
       });
     }
 
-    /* ---------------- TAB 2: IDENTITAS SEKOLAH ---------------- */
     function renderSekolah(pane, cfg) {
       pane.innerHTML = `
         <section class="card overflow-hidden">
           <div class="band-brand px-5 py-3.5">
             <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('landmark', 'h-4 w-4')} Profil Instansi, Satuan Pendidikan &amp; Kepala Sekolah</h2>
-            <p class="text-xs opacity-85">Data ini ditarik otomatis ke Kop Surat resmi dan lembar pengesahan laporan cetak</p>
+            <p class="text-xs opacity-85">Data ini dicantumkan secara otomatis pada kop surat resmi dan bagian pengesahan laporan</p>
           </div>
           <form id="sk-form" class="grid gap-4 p-5 sm:grid-cols-2" autocomplete="off">
             <div class="sm:col-span-2">
               <label class="label" for="s-ins">Nama Instansi Induk / Dinas Pendidikan / Yayasan</label>
-              <input class="input" id="s-ins" name="instansi" placeholder="mis. Pemerintah Kabupaten … / Dinas Pendidikan" value="${esc(cfg.instansi || '')}">
+              <input class="input" id="s-ins" name="instansi" placeholder="Contoh: Pemerintah Daerah / Dinas Pendidikan" value="${esc(cfg.instansi || '')}">
             </div>
             <div>
               <label class="label" for="s-sek">Nama Satuan Pendidikan (Sekolah) *</label>
@@ -259,7 +257,7 @@ TW.Views.settings = {
               </div>
             </div>
             <div>
-              <label class="label" for="s-alm">Alamat Lengkap &amp; Kontak Kop Surat</label>
+              <label class="label" for="s-alm">Alamat Lengkap &amp; Kontak Sekolah</label>
               <input class="input" id="s-alm" name="alamatSekolah" placeholder="Jl. Pendidikan No. … Telp / Pos-el" value="${esc(cfg.alamatSekolah || '')}">
             </div>
             <div>
@@ -275,7 +273,7 @@ TW.Views.settings = {
               <input class="input font-mono" id="s-nipk" name="nipKepsek" placeholder="1975xxxxxxxxxxxxxx" value="${esc(cfg.nipKepsek || '')}">
             </div>
             <div class="sm:col-span-2">
-              <button class="btn btn-primary" type="submit">${icon('save', 'h-4 w-4')} Simpan Identitas Sekolah</button>
+              <button class="btn btn-primary" type="submit">${icon('save', 'h-4 w-4')} Simpan Identitas Satuan Pendidikan</button>
             </div>
           </form>
         </section>`;
@@ -285,7 +283,7 @@ TW.Views.settings = {
         const v = TW.UI.formValues(e.target);
         DB.saveSettings({
           instansi: v.instansi.trim(),
-          sekolah: v.sekolah.trim() || 'Nama Sekolah',
+          sekolah: v.sekolah.trim() || 'Nama Satuan Pendidikan',
           npsn: v.npsn.trim(),
           kelas: v.kelas.trim() || '-',
           alamatSekolah: v.alamatSekolah.trim(),
@@ -295,11 +293,10 @@ TW.Views.settings = {
         });
         TW.App.refreshShell();
         if (!inModal && TW.App.route === 'settings') TW.App.render({ keepScroll: true });
-        TW.UI.toast('Identitas sekolah berhasil diperbarui.');
+        TW.UI.toast('Identitas satuan pendidikan berhasil diperbarui.');
       });
     }
 
-    /* ---------------- TAB 3: LOGO & TEMA ---------------- */
     function renderLogoTema(pane, cfg) {
       const logoSlotHTML = (kind, label, desc, currentSrc) => `
         <div class="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4">
@@ -310,7 +307,7 @@ TW.Views.settings = {
                 : `<div class="text-center text-xs font-bold uppercase leading-tight text-slate-400">${icon('image', 'mx-auto mb-1 h-5 w-5 text-slate-300')}Kosong</div>`}
             </div>
             <div class="min-w-0 flex-1">
-              <span class="inline-block rounded bg-slate-200/80 px-2 py-0.5 text-xs font-bold uppercase text-slate-700">${kind === 'logoInstansi' ? 'Kiri Kop Surat' : 'Kanan Kop & Aplikasi'}</span>
+              <span class="inline-block rounded bg-slate-200/80 px-2 py-0.5 text-xs font-bold uppercase text-slate-700">${kind === 'logoInstansi' ? 'Sisi Kiri Kop Surat' : 'Sisi Kanan Kop & Aplikasi'}</span>
               <div class="mt-1 text-sm font-bold text-slate-900">${label}</div>
               <p class="mt-0.5 text-xs leading-relaxed text-slate-600">${desc}</p>
             </div>
@@ -328,8 +325,8 @@ TW.Views.settings = {
         <div class="space-y-5">
           <section class="card overflow-hidden">
             <div class="band-brand px-5 py-3.5">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('palette', 'h-4 w-4')} Tema Warna Aplikasi &amp; Gaya Navigasi</h2>
-              <p class="text-xs opacity-85">Pilih nuansa warna utama yang langsung diterapkan ke seluruh halaman</p>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('palette', 'h-4 w-4')} Tema Warna &amp; Tampilan Navigasi</h2>
+              <p class="text-xs opacity-85">Sesuaikan tema warna utama dan tampilan panel navigasi aplikasi</p>
             </div>
             <div class="p-5">
               <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" id="th-grid">
@@ -349,12 +346,12 @@ TW.Views.settings = {
 
               <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                 <div>
-                  <div class="text-xs font-bold text-slate-800">Gaya Bilah Sidebar Desktop</div>
-                  <div class="text-xs text-slate-600">Sesuaikan kontras navigasi samping sesuai kenyamanan mata</div>
+                  <div class="text-xs font-bold text-slate-800">Tampilan Panel Navigasi Samping</div>
+                  <div class="text-xs text-slate-600">Pilih tingkat kontras panel navigasi sesuai kenyamanan mata</div>
                 </div>
                 <div class="tab-bar" id="sb-mode-pick">
-                  <button type="button" data-sb="dark" class="tab ${(cfg.sidebarMode || 'dark') === 'dark' ? 'active' : ''}">${icon('moon', 'h-3.5 w-3.5')} Gelap Kontras</button>
-                  <button type="button" data-sb="light" class="tab ${cfg.sidebarMode === 'light' ? 'active' : ''}">${icon('sun', 'h-3.5 w-3.5')} Terang Modern</button>
+                  <button type="button" data-sb="dark" class="tab ${(cfg.sidebarMode || 'dark') === 'dark' ? 'active' : ''}">${icon('moon', 'h-3.5 w-3.5')} Gelap</button>
+                  <button type="button" data-sb="light" class="tab ${cfg.sidebarMode === 'light' ? 'active' : ''}">${icon('sun', 'h-3.5 w-3.5')} Terang</button>
                 </div>
               </div>
             </div>
@@ -363,17 +360,17 @@ TW.Views.settings = {
           <section class="card overflow-hidden">
             <div class="band-slate px-5 py-3.5">
               <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">${icon('image', 'h-4 w-4 text-brand')} Logo Instansi &amp; Satuan Pendidikan</h2>
-              <p class="text-xs text-slate-600">Otomatis dipasang pada Kop Surat cetak PDF, Sidebar, dan Layar Login</p>
+              <p class="text-xs text-slate-600">Ditampilkan pada kop surat laporan cetak, panel navigasi, dan halaman masuk</p>
             </div>
             <div class="p-5">
               <div id="lg-slots" class="grid gap-4 md:grid-cols-2">
-                ${logoSlotHTML('logoInstansi', 'Logo Instansi / Dinas / Yayasan', 'Tampil di sisi kiri Kop Surat dan bilah atas.', cfg.logoInstansi)}
-                ${logoSlotHTML('logoSekolah', 'Logo Satuan Pendidikan (Sekolah)', 'Tampil di sisi kanan Kop Surat, Sidebar, dan Portal Siswa.', cfg.logoSekolah)}
+                ${logoSlotHTML('logoInstansi', 'Logo Instansi / Dinas / Yayasan', 'Ditampilkan pada sisi kiri kop surat resmi.', cfg.logoInstansi)}
+                ${logoSlotHTML('logoSekolah', 'Logo Satuan Pendidikan (Sekolah)', 'Ditampilkan pada sisi kanan kop surat, panel navigasi, dan portal siswa.', cfg.logoSekolah)}
               </div>
               <div class="mt-5">
                 <div class="mb-2 flex items-center justify-between">
-                  <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Pratinjau Langsung Kop Surat Resmi</span>
-                  <span class="text-xs text-slate-500">Siap Cetak A4</span>
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Pratinjau Kop Surat Resmi</span>
+                  <span class="text-xs text-slate-500">Format A4</span>
                 </div>
                 <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-inner">${letterheadHTML(cfg)}</div>
               </div>
@@ -407,7 +404,7 @@ TW.Views.settings = {
           DB.saveSettings({ [key]: dataUrl });
           TW.App.refreshShell();
           renderAll();
-          TW.UI.toast(key === 'logoInstansi' ? 'Logo Instansi diperbarui.' : 'Logo Sekolah diperbarui.');
+          TW.UI.toast(key === 'logoInstansi' ? 'Logo instansi diperbarui.' : 'Logo sekolah diperbarui.');
         } catch (ex) {
           TW.UI.toast(ex.message, 'error');
         }
@@ -418,127 +415,134 @@ TW.Views.settings = {
         const btn = e.target.closest('[data-clear-logo]');
         if (!btn) return;
         const key = btn.dataset.clearLogo;
-        const ok = await TW.UI.confirm({ title: 'Hapus Logo?', message: 'Logo akan dihapus dari kop surat dan tampilan aplikasi.', confirmText: 'Hapus', danger: true });
+        const ok = await TW.UI.confirm({ title: 'Hapus Logo', message: 'Logo akan dihapus dari kop surat dan tampilan aplikasi.', confirmText: 'Ya, Hapus', danger: true });
         if (ok) {
           DB.saveSettings({ [key]: '' });
           TW.App.refreshShell();
           renderAll();
-          TW.UI.toast('Logo dihapus.', 'info');
+          TW.UI.toast('Logo telah dihapus.', 'info');
         }
       });
     }
 
-    /* ---------------- TAB 4: AKUN & KONEKSI ---------------- */
     function renderAkunKoneksi(pane, cfg) {
+      const isCloud = !!(cfg.apiUrl || TW.Config?.GAS_WEB_APP_URL);
       pane.innerHTML = `
         <div class="grid gap-5 lg:grid-cols-2">
-          <!-- 1. Username & Kata Sandi / PIN Wali Kelas -->
           <section class="card overflow-hidden">
             <div class="band-brand px-5 py-3.5">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('key-round', 'h-4 w-4')} Akun Akses Wali Kelas</h2>
-              <p class="text-xs opacity-85">Kelola username dan kata sandi / PIN untuk login ruang kerja</p>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('key-round', 'h-4 w-4')} Akun Administrator (Wali Kelas)</h2>
+              <p class="text-xs opacity-85">${isCloud ? 'Kredensial disimpan aman dan terverifikasi pada server Apps Script' : 'Kelola nama pengguna dan kata sandi akses lokal'}</p>
             </div>
-            <div class="space-y-4 p-5">
-              <form id="user-form" class="flex flex-col gap-2 sm:flex-row sm:items-end" autocomplete="off">
-                <div class="flex-1">
-                  <label class="label" for="u-name">Username Wali Kelas *</label>
-                  <input class="input font-mono" id="u-name" name="username" minlength="3" maxlength="32" value="${esc(cfg.username || 'walikelas')}" required>
+            <form id="auth-upd-form" class="space-y-3.5 p-5" autocomplete="off">
+              <div>
+                <label class="label" for="u-name">Nama Pengguna *</label>
+                <input class="input font-mono" id="u-name" name="newUsername" minlength="3" maxlength="32" value="${esc(cfg.username || 'walikelas')}" required>
+              </div>
+              <div>
+                <label class="label" for="p-old">Kata Sandi Saat Ini *</label>
+                <input class="input font-mono" id="p-old" name="currentPassword" type="password" maxlength="32" placeholder="Masukkan kata sandi saat ini untuk konfirmasi" required>
+              </div>
+              <div class="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                <div>
+                  <label class="label" for="p-new">Kata Sandi Baru (Opsional)</label>
+                  <input class="input font-mono" id="p-new" name="newPassword" type="password" maxlength="32" placeholder="Kosongkan jika tetap">
                 </div>
-                <button class="btn btn-soft shrink-0" type="submit">${icon('check', 'h-4 w-4')} Simpan Username</button>
-              </form>
-
-              <form id="pin-form" class="grid gap-3 border-t border-slate-100 pt-4" autocomplete="off">
-                <div><label class="label" for="p-old">Kata Sandi / PIN Saat Ini</label><input class="input font-mono" id="p-old" type="password" maxlength="32" required></div>
-                <div class="grid grid-cols-2 gap-3">
-                  <div><label class="label" for="p-new">Sandi / PIN Baru (4–32 karakter)</label><input class="input font-mono" id="p-new" type="password" maxlength="32" required></div>
-                  <div><label class="label" for="p-new2">Konfirmasi Sandi / PIN</label><input class="input font-mono" id="p-new2" type="password" maxlength="32" required></div>
+                <div>
+                  <label class="label" for="p-new2">Konfirmasi Kata Sandi</label>
+                  <input class="input font-mono" id="p-new2" name="newPasswordConfirm" type="password" maxlength="32" placeholder="Ulangi kata sandi baru">
                 </div>
-                <p id="pin-err" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert"></p>
-                <div><button class="btn btn-primary" type="submit">${icon('shield-check', 'h-4 w-4')} Perbarui Kata Sandi / PIN</button></div>
-              </form>
-            </div>
+              </div>
+              <p id="pin-err" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert"></p>
+              <div>
+                <button class="btn btn-primary" id="auth-upd-btn" type="submit">${icon('shield-check', 'h-4 w-4')} Simpan Perubahan Akun</button>
+              </div>
+            </form>
           </section>
 
-          <!-- 2. Koneksi Backend Google Apps Script + SECRET_TOKEN -->
           <section class="card overflow-hidden">
             <div class="band-slate px-5 py-3.5">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">${icon('cloud', 'h-4 w-4 text-brand')} Koneksi Google Sheets (Apps Script)</h2>
-              <p class="text-xs text-slate-600">Sinkronisasi aman (merge-safe) antar perangkat guru &amp; portal siswa</p>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">${icon('cloud', 'h-4 w-4 text-brand')} Koneksi Server Google Sheets</h2>
+              <p class="text-xs text-slate-600">Sinkronisasi data antarperangkat melalui layanan Google Apps Script</p>
             </div>
             <div class="space-y-3 p-5">
               <div>
-                <label class="label" for="s-api">URL Web App Google Apps Script (/exec)</label>
+                <label class="label" for="s-api">Alamat Web App Apps Script (/exec)</label>
                 <input class="input font-mono text-xs" id="s-api" type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(cfg.apiUrl)}">
               </div>
               <div>
-                <label class="label" for="s-tok">Token Sinkronisasi (Opsional — samakan dengan SECRET_TOKEN di Code.gs)</label>
-                <input class="input font-mono text-xs" id="s-tok" type="password" placeholder="Kosongkan jika SECRET_TOKEN tidak diatur" value="${esc(cfg.syncToken || '')}">
+                <label class="label" for="s-tok">Token Tambahan (Opsional — sesuai SECRET_TOKEN di Code.gs)</label>
+                <input class="input font-mono text-xs" id="s-tok" type="password" placeholder="Kosongkan apabila menggunakan autentikasi sesi standar" value="${esc(cfg.syncToken || '')}">
               </div>
               <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
                 <input type="checkbox" id="s-autosync" class="mt-0.5 h-4 w-4" ${cfg.autoSync ? 'checked' : ''}>
-                <span><b>Auto-Sync Aktif:</b> kirim perubahan otomatis ke Google Sheets setiap kali menyimpan data</span>
+                <span><b>Sinkronisasi Otomatis:</b> mengirim pembaruan ke server secara otomatis setelah data disimpan</span>
               </label>
               <div class="flex flex-wrap gap-2 pt-1">
-                <button class="btn btn-ghost btn-sm" id="sy-save">Simpan Koneksi</button>
+                <button class="btn btn-ghost btn-sm" id="sy-save">Simpan Alamat</button>
                 <button class="btn btn-ghost btn-sm" id="sy-test">${icon('plug-zap', 'h-3.5 w-3.5')} Uji Koneksi</button>
-                <button class="btn btn-soft btn-sm" id="sy-pull">${icon('cloud-download', 'h-3.5 w-3.5')} Tarik dari Sheets</button>
-                <button class="btn btn-primary btn-sm" id="sy-run">${icon('refresh-cw', 'h-3.5 w-3.5')} Kirim ke Sheets</button>
+                <button class="btn btn-soft btn-sm" id="sy-pull">${icon('cloud-download', 'h-3.5 w-3.5')} Ambil Data Server</button>
+                <button class="btn btn-primary btn-sm" id="sy-run">${icon('refresh-cw', 'h-3.5 w-3.5')} Simpan Data ke Server</button>
               </div>
               <p id="sy-status" class="hidden rounded-lg border px-3 py-2 text-xs font-medium"></p>
             </div>
           </section>
 
-          <!-- 3. Cadangan, Pemulihan & Reset Database -->
           <section class="card overflow-hidden lg:col-span-2">
             <div class="band-rose px-5 py-3.5">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('database', 'h-4 w-4')} Cadangan, Pemulihan &amp; Reset Database</h2>
-              <p class="text-xs opacity-85">Ekspor berkas arsip JSON lokal, pulihkan dari cadangan, atau kembalikan ke data awal</p>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('database', 'h-4 w-4')} Pencadangan, Pemulihan &amp; Pengaturan Ulang Data</h2>
+              <p class="text-xs opacity-85">Ekspor arsip basis data dalam format JSON, pulihkan dari berkas cadangan, atau kembalikan ke data awal</p>
             </div>
             <div class="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center">
               <p class="max-w-xl text-xs leading-relaxed text-slate-600">
-                Seluruh data relasional tersimpan pada browser perangkat ini (<code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono">teraswali_db</code>). Unduh berkas cadangan <b>.json</b> secara berkala sebelum membersihkan riwayat peramban.
+                Data sementara tersimpan pada penyimpanan peramban perangkat ini (<code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono">teraswali_db</code>). Disarankan mengunduh berkas cadangan <b>.json</b> secara berkala sebagai arsip pengaman.
               </p>
               <div class="flex shrink-0 flex-wrap gap-2.5">
                 <button class="btn btn-ghost" id="bk-export">${icon('download', 'h-4 w-4')} Unduh Cadangan (.json)</button>
                 <label class="btn btn-soft cursor-pointer">${icon('upload', 'h-4 w-4')} Pulihkan Cadangan<input type="file" id="bk-import" accept=".json,application/json" class="hidden"></label>
-                <button class="btn btn-danger" id="bk-reset">${icon('rotate-ccw', 'h-4 w-4')} Reset Data Awal</button>
+                <button class="btn btn-danger" id="bk-reset">${icon('rotate-ccw', 'h-4 w-4')} Atur Ulang Data Awal</button>
               </div>
             </div>
           </section>
         </div>`;
 
-      pane.querySelector('#user-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const u = pane.querySelector('#u-name').value.trim();
-        if (!/^[a-zA-Z0-9._-]{3,32}$/.test(u)) {
-          return TW.UI.toast('Username harus 3–32 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).', 'error');
-        }
-        DB.saveSettings({ username: u }, { sync: false });
-        TW.UI.toast(`Username diperbarui menjadi "${u}".`);
-      });
-
-      pane.querySelector('#pin-form').addEventListener('submit', (e) => {
+      pane.querySelector('#auth-upd-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const err = pane.querySelector('#pin-err');
-        const o = pane.querySelector('#p-old').value;
-        const n = pane.querySelector('#p-new').value;
-        const n2 = pane.querySelector('#p-new2').value;
-        const fail = (msg) => { err.textContent = msg; err.classList.remove('hidden'); };
-        if (o !== DB.getSettings().pin) return fail('Kata sandi / PIN saat ini tidak sesuai.');
-        if (n.length < 4 || n.length > 32) return fail('Sandi / PIN baru harus terdiri dari 4–32 karakter.');
-        if (n !== n2) return fail('Konfirmasi sandi / PIN baru tidak cocok.');
-        DB.saveSettings({ pin: n }, { sync: false });
-        e.target.reset();
+        const btn = pane.querySelector('#auth-upd-btn');
         err.classList.add('hidden');
-        TW.UI.toast('Kata sandi / PIN keamanan berhasil diperbarui.');
+        const v = TW.UI.formValues(e.target);
+        if (v.newPassword && v.newPassword !== v.newPasswordConfirm) {
+          err.textContent = 'Konfirmasi kata sandi baru tidak cocok.';
+          err.classList.remove('hidden');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const res = await DB.updateAdminCredentials({
+            currentPassword: v.currentPassword,
+            newUsername: v.newUsername,
+            newPassword: v.newPassword,
+          });
+          e.target.reset();
+          pane.querySelector('#u-name').value = res.username;
+          TW.UI.toast(res.mode === 'remote'
+            ? 'Nama pengguna dan kata sandi pada server berhasil diperbarui.'
+            : 'Nama pengguna dan kata sandi lokal berhasil diperbarui.');
+        } catch (ex) {
+          err.textContent = ex.message;
+          err.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
       });
 
       pane.querySelector('#sy-save').addEventListener('click', () => {
         const url = pane.querySelector('#s-api').value.trim();
         const syncToken = pane.querySelector('#s-tok').value.trim();
-        if (url && !/^https:\/\//.test(url)) return TW.UI.toast('URL harus diawali https://', 'error');
+        if (url && !/^https:\/\//.test(url)) return TW.UI.toast('Alamat URL harus diawali dengan https://', 'error');
         DB.saveSettings({ apiUrl: url, syncToken, autoSync: pane.querySelector('#s-autosync').checked }, { sync: false });
-        TW.UI.toast('Pengaturan koneksi Google Sheets disimpan.');
+        TW.UI.toast('Pengaturan koneksi server disimpan.');
       });
 
       pane.querySelector('#sy-test').addEventListener('click', async () => {
@@ -546,19 +550,19 @@ TW.Views.settings = {
         const box = pane.querySelector('#sy-status');
         const url = pane.querySelector('#s-api').value.trim();
         const syncToken = pane.querySelector('#s-tok').value.trim();
-        if (url && !/^https:\/\//.test(url)) return TW.UI.toast('URL harus diawali https://', 'error');
+        if (url && !/^https:\/\//.test(url)) return TW.UI.toast('Alamat URL harus diawali dengan https://', 'error');
         btn.disabled = true;
         box.className = 'rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700';
-        box.textContent = 'Menguji koneksi GET, POST, dan Token ke Google Apps Script…';
+        box.textContent = 'Sedang memeriksa koneksi layanan Google Apps Script…';
         try {
           const res = await DB.testConnection(url, syncToken);
           box.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
-          box.textContent = `Terhubung! Apps Script v${res.version} aktif (GET & POST OK${res.hasToken ? ', Token cocok' : ''}).`;
-          TW.UI.toast('Koneksi Google Apps Script berhasil!');
+          box.textContent = `Koneksi berhasil. Layanan Apps Script v${res.version} aktif dan terotorisasi.`;
+          TW.UI.toast('Koneksi server berhasil diverifikasi.');
         } catch (ex) {
           box.className = 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700';
           box.textContent = ex.message;
-          TW.UI.toast('Uji koneksi gagal.', 'error');
+          TW.UI.toast('Pengujian koneksi gagal.', 'error');
         }
         btn.disabled = false;
       });
@@ -567,16 +571,16 @@ TW.Views.settings = {
         const btn = pane.querySelector('#sy-pull');
         const url = pane.querySelector('#s-api').value.trim();
         const syncToken = pane.querySelector('#s-tok').value.trim();
-        if (!url) return TW.UI.toast('Masukkan URL Web App terlebih dahulu.', 'warn');
-        if (!/^https:\/\//.test(url)) return TW.UI.toast('URL harus diawali https://', 'error');
+        if (!url) return TW.UI.toast('Masukkan alamat Web App terlebih dahulu.', 'warn');
+        if (!/^https:\/\//.test(url)) return TW.UI.toast('Alamat URL harus diawali dengan https://', 'error');
         btn.disabled = true;
         try {
           const res = await DB.syncFromGoogleSheets(url, syncToken);
           DB.saveSettings({ apiUrl: url, syncToken, autoSync: pane.querySelector('#s-autosync').checked }, { sync: false });
           TW.App.refreshShell();
-          if (res.empty) TW.UI.toast('Google Sheets masih kosong. Klik "Kirim ke Sheets" untuk inisialisasi.', 'info');
-          else { TW.UI.toast(`Berhasil menarik ${res.count} data siswa dari Google Sheets.`); TW.App.updateBadges(); }
-        } catch (ex) { TW.UI.toast('Gagal menarik data: ' + ex.message, 'error'); }
+          if (res.empty) TW.UI.toast('Data pada Google Sheets masih kosong. Pilih "Simpan Data ke Server" untuk inisialisasi awal.', 'info');
+          else { TW.UI.toast(`Berhasil mengambil ${res.count} data peserta didik dari server.`); TW.App.updateBadges(); }
+        } catch (ex) { TW.UI.toast('Pengambilan data gagal: ' + ex.message, 'error'); }
         btn.disabled = false;
       });
 
@@ -584,26 +588,26 @@ TW.Views.settings = {
         const btn = pane.querySelector('#sy-run');
         const url = pane.querySelector('#s-api').value.trim();
         const syncToken = pane.querySelector('#s-tok').value.trim();
-        if (url && !/^https:\/\//.test(url)) return TW.UI.toast('URL harus diawali https://', 'error');
+        if (url && !/^https:\/\//.test(url)) return TW.UI.toast('Alamat URL harus diawali dengan https://', 'error');
         btn.disabled = true;
         try {
           const res = await DB.syncToGoogleSheets(url, syncToken);
-          if (!res.ok) TW.UI.toast('URL belum diisi. Lengkapi URL Web App Apps Script terlebih dahulu.', 'warn');
+          if (!res.ok) TW.UI.toast('Alamat Web App Apps Script belum diisi.', 'warn');
           else {
             DB.saveSettings({ apiUrl: url, syncToken, autoSync: pane.querySelector('#s-autosync').checked }, { sync: false });
-            TW.UI.toast('Seluruh tabel & identitas sekolah berhasil disinkronkan ke Google Sheets.');
+            TW.UI.toast('Seluruh data kelas dan identitas sekolah berhasil disimpan ke server.');
           }
-        } catch (ex) { TW.UI.toast('Gagal mengirim: ' + ex.message, 'error'); }
+        } catch (ex) { TW.UI.toast('Penyimpanan ke server gagal: ' + ex.message, 'error'); }
         btn.disabled = false;
       });
 
-      pane.querySelector('#bk-export').addEventListener('click', () => TW.Utils.download(`teraswali-backup-${today()}.json`, DB.exportJSON()));
+      pane.querySelector('#bk-export').addEventListener('click', () => TW.Utils.download(`teraswali-cadangan-${today()}.json`, DB.exportJSON()));
       pane.querySelector('#bk-import').addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
         const ok = await TW.UI.confirm({
-          title: 'Pulihkan Database dari Cadangan?',
-          message: 'Seluruh data saat ini akan <b>diganti</b> dengan isi berkas cadangan JSON yang dipilih.',
+          title: 'Pulihkan Data dari Berkas Cadangan',
+          message: 'Seluruh data yang tersimpan saat ini akan <b>diganti</b> dengan isi berkas cadangan JSON yang dipilih.',
           confirmText: 'Ya, Pulihkan',
           danger: true,
         });
@@ -611,21 +615,21 @@ TW.Views.settings = {
           try {
             DB.importJSON(await file.text());
             TW.App.refreshShell();
-            TW.UI.toast('Database berhasil dipulihkan.');
+            TW.UI.toast('Basis data berhasil dipulihkan.');
             TW.App.updateBadges();
-          } catch (ex) { TW.UI.toast('Berkas tidak valid: ' + ex.message, 'error'); }
+          } catch (ex) { TW.UI.toast('Berkas cadangan tidak valid: ' + ex.message, 'error'); }
         }
         e.target.value = '';
       });
 
       pane.querySelector('#bk-reset').addEventListener('click', async () => {
         const ok = await TW.UI.confirm({
-          title: 'Reset ke Data Contoh Awal?',
-          message: 'Seluruh catatan transaksi dan perubahan siswa akan dikembalikan ke data awal sistem.',
-          confirmText: 'Ya, Reset Sistem',
+          title: 'Atur Ulang ke Data Awal',
+          message: 'Seluruh catatan dan perubahan peserta didik pada perangkat ini akan dikembalikan ke data contoh awal.',
+          confirmText: 'Ya, Atur Ulang',
           danger: true,
         });
-        if (ok) { DB.reset(); TW.UI.toast('Data contoh awal dipulihkan.', 'info'); TW.App.updateBadges(); }
+        if (ok) { DB.reset(); TW.UI.toast('Data awal berhasil dipulihkan.', 'info'); TW.App.updateBadges(); }
       });
     }
 
