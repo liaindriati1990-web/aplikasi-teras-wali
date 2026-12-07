@@ -1,9 +1,9 @@
-/* Rekap & Cetak Laporan Resmi (Kop Surat 2 Logo, Pilihan Portrait/Landscape, & Pengesahan Kepala Sekolah) */
+/* Rekapitulasi & Cetak Laporan Resmi (Kop Surat Resmi & Pengesahan Kepala Satuan Pendidikan) */
 window.TW = window.TW || {};
 TW.Views = TW.Views || {};
 
 TW.Views.report = {
-  title: 'Rekap & Cetak',
+  title: 'Rekapitulasi & Cetak',
   month: null,
   orientation: 'landscape',
 
@@ -19,16 +19,16 @@ TW.Views.report = {
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'printer',
-        badge: 'Dokumen Resmi Kelas',
+        badge: 'Pelaporan Administrasi Kelas',
         title: 'Rekapitulasi & Cetak Laporan',
-        subtitle: 'Laporan bulanan ber-Kop Surat Instansi & Sekolah lengkap pengesahan Kepala Sekolah.',
+        subtitle: 'Laporan bulanan berkop surat resmi instansi dan satuan pendidikan beserta kolom pengesahan Kepala Sekolah.',
         actionsHTML: `
           <input class="input w-40 font-mono text-xs" type="month" id="rp-month" value="${esc(view.month)}" aria-label="Periode Bulan">
           <select class="input w-36 text-xs font-semibold" id="rp-orient" aria-label="Orientasi Kertas">
             <option value="landscape" ${view.orientation === 'landscape' ? 'selected' : ''}>A4 Landscape</option>
             <option value="portrait" ${view.orientation === 'portrait' ? 'selected' : ''}>A4 Portrait</option>
           </select>
-          <button class="btn btn-primary" id="rp-print">${icon('printer', 'h-4 w-4')} Cetak / PDF</button>`,
+          <button class="btn btn-primary" id="rp-print">${icon('printer', 'h-4 w-4')} Cetak Laporan (PDF)</button>`,
       })}
 
       <div class="card p-5 sm:p-7">
@@ -46,9 +46,9 @@ TW.Views.report = {
                 <th class="text-center">I</th>
                 <th class="text-center">A</th>
                 <th class="text-center">% Hadir</th>
-                <th>Zona Kehadiran</th>
-                <th class="text-center">Tindak Lanjut</th>
-                <th class="text-center">Jurnal Karakter</th>
+                <th>Status Kehadiran</th>
+                <th class="text-center">Pembinaan</th>
+                <th class="text-center">Jurnal</th>
               </tr>
             </thead>
             <tbody id="rp-body"></tbody>
@@ -59,14 +59,14 @@ TW.Views.report = {
       </div>
 
       <p class="no-print mt-3 text-xs text-slate-600">
-        <b>Catatan:</b> Logo Instansi, Logo Sekolah, alamat kop surat, serta nama &amp; NIP Kepala Sekolah dapat diatur melalui menu <button type="button" class="font-semibold text-brand underline" id="rp-cfg">Pengaturan</button>.
+        <b>Keterangan:</b> Logo instansi, logo sekolah, alamat kop surat, serta identitas Kepala Satuan Pendidikan dapat disesuaikan melalui menu <button type="button" class="font-semibold text-brand underline" id="rp-cfg">Pengaturan</button>.
       </p>`;
 
     const draw = () => {
       const m = view.month;
       const periodLabel = m ? fmtMonth(m) : '-';
       root.querySelector('#rp-kop').innerHTML = letterheadHTML(cfg, {
-        docTitle: `Laporan Rekapitulasi Kehadiran & Pembinaan Kelas ${cfg.kelas}`,
+        docTitle: `Laporan Rekapitulasi Kehadiran dan Pembinaan Kelas ${cfg.kelas}`,
         docSubtitle: `Periode: <b>${esc(periodLabel)}</b> · Tahun Ajaran ${esc(cfg.tahunAjaran || '-')}`,
       });
       root.querySelector('#rp-sign').innerHTML = signatureBlockHTML(cfg, { rightRole: `Wali Kelas ${cfg.kelas}` });
@@ -94,7 +94,7 @@ TW.Views.report = {
           <td>${sum.total ? E.lightBadge(sum.A) : '<span class="text-slate-400">-</span>'}</td>
           <td class="text-center font-mono">${inMonth('restorativeLogs', s.id)}</td>
           <td class="text-center font-mono">${inMonth('characterJournals', s.id)}</td>
-        </tr>`).join('') : `<tr><td colspan="11">${TW.UI.empty('file-x', 'Tidak ada data presensi pada bulan yang dipilih.')}</td></tr>`;
+        </tr>`).join('') : `<tr><td colspan="11">${TW.UI.empty('file-x', 'Tidak terdapat data presensi pada periode bulan yang dipilih.')}</td></tr>`;
       TW.UI.refreshIcons();
     };
 
