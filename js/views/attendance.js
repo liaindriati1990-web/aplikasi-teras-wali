@@ -91,6 +91,7 @@ TW.Views.attendance = {
       st.hasSaved = true;
       st.dirty = false;
       draw();
+      TW.App?.updateBadges?.();
       if (!silent) TW.UI.toast(`Presensi tanggal ${fmtDate(st.date)} berhasil disimpan (${res.inserted} catatan baru, ${res.updated} diperbarui).`);
       return res;
     }
