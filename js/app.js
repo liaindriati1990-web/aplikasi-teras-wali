@@ -1,44 +1,121 @@
-/* TerasWali — App: Kerangka Aplikasi, Manajemen Tema, Kartu Identitas Guru, & Navigasi */
+/* TerasWali — App: Kerangka Aplikasi, Navigasi Akordeon Hybrid, Mini-Sidebar, & Manajemen Tema */
 window.TW = window.TW || {};
 
 TW.App = (() => {
   const { esc } = TW.Utils;
   const { icon, brandCrestSVG, teacherAvatarHTML } = TW.UI;
 
+  const ACC_STORAGE = 'teraswali_nav_acc';
+  const MINI_STORAGE = 'teraswali_sidebar_mini';
+
+  const DASHBOARD_ITEM = {
+    id: 'dashboard',
+    key: 'dashboard',
+    label: 'Dasbor Utama',
+    short: 'Dasbor',
+    icon: 'layout-grid',
+    group: 'Beranda',
+  };
+
   const NAV_GROUPS = [
     {
-      group: 'Operasional Kelas',
+      id: 'admin',
+      group: 'Administrasi Kelas',
+      icon: 'clipboard-list',
+      defaultOpen: true,
+      attWarn: true,
       items: [
-        { id: 'dashboard', label: 'Dasbor Utama', short: 'Dasbor', icon: 'layout-grid' },
-        { id: 'students', label: 'Data Induk Siswa', short: 'Siswa', icon: 'users' },
-        { id: 'attendance', label: 'Presensi Harian', short: 'Presensi', icon: 'calendar-check-2' },
+        { id: 'students', tab: 'list', key: 'students:list', label: 'Data Induk Siswa', icon: 'users' },
+        { id: 'students', tab: 'import', key: 'students:import', label: 'Impor Data Siswa', icon: 'file-spreadsheet' },
+        { id: 'attendance', key: 'attendance', label: 'Presensi Harian', icon: 'calendar-check-2', attWarn: true },
       ],
     },
     {
-      group: 'Pembinaan & Perwalian',
+      id: 'guruwali',
+      group: 'Tugas Guru Wali (2 JP)',
+      icon: 'compass',
+      defaultOpen: false,
       items: [
-        { id: 'guruwali', label: 'Tugas Guru Wali', short: 'Guru Wali', icon: 'compass' },
-        { id: 'restorative', label: 'Pembinaan & Tindak Lanjut', short: 'Pembinaan', icon: 'handshake' },
-        { id: 'journal', label: 'Jurnal & Layanan Konseling', short: 'Jurnal', icon: 'book-open-check', badge: true },
-        { id: 'comms', label: 'Komunikasi Orang Tua', short: 'Komunikasi', icon: 'messages-square' },
+        { id: 'guruwali', tab: 'pemetaan', key: 'guruwali:pemetaan', label: 'Pemetaan Binaan', icon: 'users' },
+        { id: 'guruwali', tab: 'akademik', key: 'guruwali:akademik', label: 'Pendampingan Akademik', icon: 'book-marked' },
+        { id: 'guruwali', tab: 'kompetensi', key: 'guruwali:kompetensi', label: 'Minat & Karakter', icon: 'sparkles' },
+        { id: 'guruwali', tab: 'kolaborasi', key: 'guruwali:kolaborasi', label: 'Koordinasi Lintas Pihak', icon: 'network' },
+        { id: 'guruwali', tab: 'laporan', key: 'guruwali:laporan', label: 'Program & Bukti 2 JP', icon: 'award' },
       ],
     },
     {
-      group: 'Laporan & Sistem',
+      id: 'pembinaan',
+      group: 'Pembinaan & Konseling',
+      icon: 'heart-handshake',
+      defaultOpen: true,
+      badge: true,
       items: [
-        { id: 'report', label: 'Rekapitulasi & Cetak', short: 'Laporan', icon: 'printer' },
-        { id: 'settings', label: 'Pengaturan', short: 'Pengaturan', icon: 'sliders-horizontal' },
+        { id: 'restorative', key: 'restorative', label: 'Pembinaan & Tindak Lanjut', icon: 'handshake' },
+        { id: 'journal', tab: 'jurnal', key: 'journal:jurnal', label: 'Jurnal Perkembangan', icon: 'notebook-pen' },
+        { id: 'journal', tab: 'curhat', key: 'journal:curhat', label: 'Layanan Konseling', icon: 'inbox', badge: true },
+        { id: 'comms', key: 'comms', label: 'Komunikasi Orang Tua', icon: 'messages-square' },
+      ],
+    },
+    {
+      id: 'sistem',
+      group: 'Pelaporan & Sistem',
+      icon: 'folder-kanban',
+      defaultOpen: true,
+      items: [
+        { id: 'report', key: 'report', label: 'Rekapitulasi & Cetak', icon: 'printer' },
+        { id: 'settings', key: 'settings', label: 'Pengaturan Sistem', icon: 'sliders-horizontal' },
       ],
     },
   ];
 
-  const NAV = NAV_GROUPS.flatMap((g) => g.items.map((it) => ({ ...it, group: g.group })));
-  const BOTTOM = ['dashboard', 'attendance', 'guruwali', 'journal'];
+  const ALL_ITEMS = [
+    DASHBOARD_ITEM,
+    ...NAV_GROUPS.flatMap((g) => g.items.map((it) => ({ ...it, group: g.group, groupId: g.id }))),
+  ];
+
+  const BOTTOM = [
+    { id: 'dashboard', short: 'Dasbor', icon: 'layout-grid' },
+    { id: 'attendance', short: 'Presensi', icon: 'calendar-check-2', attWarn: true },
+    { id: 'guruwali', short: 'Guru Wali', icon: 'compass' },
+    { id: 'journal', short: 'Jurnal', icon: 'book-open-check', badge: true },
+  ];
 
   const app = { route: 'dashboard', params: {} };
   const $ = (id) => document.getElementById(id);
 
   const badgeHTML = () => '<span class="nav-badge" data-badge hidden></span>';
+  const attWarnHTML = () => '<span class="nav-dot-warn" data-att-warn title="Presensi hari ini belum dicatat" hidden></span>';
+
+  function readAccState() {
+    const def = {};
+    NAV_GROUPS.forEach((g) => { def[g.id] = !!g.defaultOpen; });
+    try {
+      const saved = JSON.parse(localStorage.getItem(ACC_STORAGE));
+      return saved && typeof saved === 'object' ? { ...def, ...saved } : def;
+    } catch (_) {
+      return def;
+    }
+  }
+
+  function writeAccState(state) {
+    try { localStorage.setItem(ACC_STORAGE, JSON.stringify(state)); } catch (_) {}
+  }
+
+  function isMiniSidebar() {
+    try { return localStorage.getItem(MINI_STORAGE) === '1'; } catch (_) { return false; }
+  }
+
+  function applyMiniSidebar(mini) {
+    document.documentElement.classList.toggle('sb-mini', !!mini);
+    try { localStorage.setItem(MINI_STORAGE, mini ? '1' : '0'); } catch (_) {}
+    const btn = $('sb-collapse-btn');
+    if (btn) {
+      btn.setAttribute('aria-label', mini ? 'Perluas panel navigasi' : 'Ciutkan panel navigasi');
+      btn.setAttribute('title', mini ? 'Perluas panel navigasi' : 'Ciutkan panel navigasi');
+      btn.innerHTML = icon(mini ? 'panel-left-open' : 'panel-left-close', 'h-4 w-4');
+      TW.UI.refreshIcons();
+    }
+  }
 
   function applyTheme(cfg = TW.DB.getSettings()) {
     const html = document.documentElement;
@@ -48,35 +125,102 @@ TW.App = (() => {
     if (fav && cfg.logoSekolah) fav.href = cfg.logoSekolah;
   }
 
-  function buildShell() {
-    const railGroupHTML = NAV_GROUPS.map((g) => `
-      <div>
-        <div class="rail-group-label">${esc(g.group)}</div>
-        <div class="space-y-0.5">
-          ${g.items.map((n) => `<button class="nav-link" data-route="${n.id}">${icon(n.icon, 'h-4 w-4 shrink-0')}<span>${esc(n.label)}</span>${n.badge ? badgeHTML() : ''}</button>`).join('')}
-        </div>
-      </div>`).join('');
+  function getActiveNavKey() {
+    if (app.route === 'students') return `students:${TW.Views.students?.tab || 'list'}`;
+    if (app.route === 'journal') return `journal:${TW.Views.journal?.tab || 'jurnal'}`;
+    if (app.route === 'guruwali') return `guruwali:${TW.Views.guruwali?.tab || 'pemetaan'}`;
+    return app.route;
+  }
 
-    const drawerItemsHTML = NAV.map((n) => `
-      <button class="drawer-link" data-route="${n.id}">
-        ${icon(n.icon, 'h-4 w-4 shrink-0 text-brand')}
-        <span class="truncate">${esc(n.label)}</span>
-        ${n.badge ? badgeHTML() : ''}
-      </button>`).join('');
+  function setGroupOpen(groupId, open, { persist = true } = {}) {
+    document.querySelectorAll(`[data-acc-group="${groupId}"]`).forEach((box) => {
+      box.classList.toggle('is-open', open);
+      const head = box.querySelector('[data-acc-toggle]');
+      if (head) head.setAttribute('aria-expanded', String(open));
+    });
+    if (persist) {
+      const st = readAccState();
+      st[groupId] = open;
+      writeAccState(st);
+    }
+  }
+
+  function buildShell() {
+    const accState = readAccState();
+
+    const sidebarGroupsHTML = NAV_GROUPS.map((g) => {
+      const open = !!accState[g.id];
+      return `
+        <div class="nav-acc ${open ? 'is-open' : ''}" data-acc-group="${g.id}">
+          <button type="button" class="nav-acc-head" data-acc-toggle="${g.id}" aria-expanded="${open}" title="${esc(g.group)}">
+            <span class="nav-ico">${icon(g.icon, 'h-4 w-4')}</span>
+            <span class="sb-hide flex-1 truncate">${esc(g.group)}</span>
+            ${g.badge ? `<span class="sb-hide">${badgeHTML()}</span>` : ''}
+            ${g.attWarn ? `<span class="sb-hide">${attWarnHTML()}</span>` : ''}
+            <span class="nav-acc-chev sb-hide">${icon('chevron-down', 'h-3.5 w-3.5')}</span>
+          </button>
+          <div class="nav-acc-body">
+            <div class="nav-acc-inner">
+              <div class="nav-acc-list">
+                ${g.items.map((n) => `
+                  <button type="button" class="nav-sub" data-route="${n.id}" ${n.tab ? `data-nav-tab="${n.tab}"` : ''} data-nav-key="${n.key}">
+                    ${icon(n.icon, 'h-3.5 w-3.5 shrink-0')}
+                    <span class="truncate">${esc(n.label)}</span>
+                    ${n.badge ? badgeHTML() : ''}
+                    ${n.attWarn ? attWarnHTML() : ''}
+                  </button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+    const drawerGroupsHTML = NAV_GROUPS.map((g) => {
+      const open = !!accState[g.id];
+      return `
+        <div class="mob-acc ${open ? 'is-open' : ''}" data-acc-group="${g.id}">
+          <button type="button" class="mob-acc-head" data-acc-toggle="${g.id}" aria-expanded="${open}">
+            <span class="page-head-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg">${icon(g.icon, 'h-3.5 w-3.5')}</span>
+            <span class="flex-1 truncate">${esc(g.group)}</span>
+            ${g.badge ? badgeHTML() : ''}
+            ${g.attWarn ? attWarnHTML() : ''}
+            <span class="mob-acc-chev">${icon('chevron-down', 'h-4 w-4')}</span>
+          </button>
+          <div class="mob-acc-body">
+            <div class="overflow-hidden">
+              <div class="grid grid-cols-1 gap-1.5 border-t border-slate-100 p-2.5 sm:grid-cols-2">
+                ${g.items.map((n) => `
+                  <button type="button" class="drawer-link" data-route="${n.id}" ${n.tab ? `data-nav-tab="${n.tab}"` : ''} data-nav-key="${n.key}">
+                    ${icon(n.icon, 'h-4 w-4 shrink-0 text-brand')}
+                    <span class="truncate">${esc(n.label)}</span>
+                    ${n.badge ? badgeHTML() : ''}
+                    ${n.attWarn ? attWarnHTML() : ''}
+                  </button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
 
     $('admin-root').innerHTML = `
-      <aside id="sidebar" class="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 lg:flex">
-        <div id="sb-brand" class="border-b border-white/10 px-4 py-4"></div>
-        <nav class="flex-1 space-y-2 overflow-y-auto px-3 py-2" aria-label="Navigasi Utama">${railGroupHTML}</nav>
+      <aside id="sidebar" class="no-print fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-white/10 lg:flex">
+        <div id="sb-brand" class="border-b border-white/10 px-4 py-3.5"></div>
+        <nav class="flex-1 space-y-2 overflow-y-auto px-3 py-3" aria-label="Navigasi Utama">
+          <button type="button" class="nav-link" data-route="${DASHBOARD_ITEM.id}" data-nav-key="${DASHBOARD_ITEM.key}" title="${esc(DASHBOARD_ITEM.label)}">
+            <span class="nav-ico">${icon(DASHBOARD_ITEM.icon, 'h-4 w-4')}</span>
+            <span class="sb-hide truncate">${esc(DASHBOARD_ITEM.label)}</span>
+          </button>
+          <div class="space-y-2 pt-1">${sidebarGroupsHTML}</div>
+        </nav>
         <div class="border-t border-white/10 p-3">
           <button type="button" id="sb-who" data-open-teacher-modal title="Ubah Identitas dan Foto Guru" class="sb-card-prof group mb-2.5 flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 text-left transition hover:border-white/25 hover:bg-white/10"></button>
-          <button class="sb-logout flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white" data-logout>
-            ${icon('log-out', 'h-3.5 w-3.5')} Keluar Sesi
+          <button class="sb-logout flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white" data-logout title="Keluar Sesi">
+            ${icon('log-out', 'h-3.5 w-3.5 shrink-0')} <span class="sb-hide">Keluar Sesi</span>
           </button>
         </div>
       </aside>
 
-      <div id="main-wrap" class="lg:pl-64">
+      <div id="main-wrap">
         <header id="topbar" class="no-print sticky top-0 z-30 border-b border-slate-200/85 bg-white/90 backdrop-blur-md">
           <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 lg:px-8">
             <div class="flex min-w-0 items-center gap-2.5 lg:hidden" id="tb-mobile-brand"></div>
@@ -100,43 +244,75 @@ TW.App = (() => {
       </div>
 
       <nav id="bottom-nav" class="no-print safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" aria-label="Navigasi Bawah">
-        ${BOTTOM.map((id) => {
-          const n = NAV.find((x) => x.id === id);
-          return `<button class="bn-item" data-route="${n.id}">${icon(n.icon, 'h-5 w-5')}<span>${esc(n.short)}</span>${n.badge ? badgeHTML() : ''}</button>`;
-        }).join('')}
+        ${BOTTOM.map((n) => `
+          <button class="bn-item" data-route="${n.id}">
+            ${icon(n.icon, 'h-5 w-5')}
+            <span>${esc(n.short)}</span>
+            ${n.badge ? badgeHTML() : ''}
+            ${n.attWarn ? attWarnHTML() : ''}
+          </button>`).join('')}
         <button class="bn-item" id="bn-menu">${icon('menu', 'h-5 w-5')}<span>Menu</span></button>
       </nav>
 
       <div id="drawer" class="no-print fixed inset-0 z-50" hidden>
         <div class="absolute inset-0 bg-slate-900/55 backdrop-blur-[1px]" data-drawer-close></div>
-        <div class="safe-bottom absolute inset-x-0 bottom-0 rounded-t-2xl bg-slate-50 p-4 shadow-2xl" style="animation:slideUp .18s ease-out">
+        <div class="safe-bottom absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-2xl bg-slate-50 p-4 shadow-2xl" style="animation:slideUp .18s ease-out">
           <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300"></div>
           <div class="mb-3 flex items-center justify-between">
             <div>
-              <h2 class="text-sm font-extrabold text-slate-900">Daftar Modul</h2>
-              <p class="text-xs text-slate-500">Pilih menu administrasi atau pembinaan peserta didik</p>
+              <h2 class="text-sm font-extrabold text-slate-900">Menu Navigasi</h2>
+              <p class="text-xs text-slate-500">Pilih kelompok modul administrasi atau pembinaan</p>
             </div>
             <button class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70" data-drawer-close aria-label="Tutup menu">${icon('x', 'h-5 w-5')}</button>
           </div>
-          <div class="grid grid-cols-2 gap-2">${drawerItemsHTML}</div>
-          <button class="btn btn-ghost mt-3 w-full" data-logout>${icon('log-out', 'h-4 w-4')} Keluar Sesi</button>
+          <div class="space-y-2.5">
+            <button type="button" class="drawer-link bg-white py-2.5" data-route="${DASHBOARD_ITEM.id}" data-nav-key="${DASHBOARD_ITEM.key}">
+              ${icon(DASHBOARD_ITEM.icon, 'h-4 w-4 shrink-0 text-brand')}
+              <span>${esc(DASHBOARD_ITEM.label)}</span>
+            </button>
+            ${drawerGroupsHTML}
+          </div>
+          <button class="btn btn-ghost mt-3.5 w-full" data-logout>${icon('log-out', 'h-4 w-4')} Keluar Sesi</button>
         </div>
       </div>`;
 
     const root = $('admin-root');
     root.addEventListener('click', (e) => {
+      if (e.target.closest('#sb-collapse-btn')) {
+        applyMiniSidebar(!document.documentElement.classList.contains('sb-mini'));
+        return;
+      }
+      const accBtn = e.target.closest('[data-acc-toggle]');
+      if (accBtn) {
+        const gid = accBtn.dataset.accToggle;
+        if (document.documentElement.classList.contains('sb-mini') && accBtn.closest('#sidebar')) {
+          applyMiniSidebar(false);
+          setGroupOpen(gid, true);
+          return;
+        }
+        const currentlyOpen = accBtn.closest('[data-acc-group]')?.classList.contains('is-open');
+        setGroupOpen(gid, !currentlyOpen);
+        return;
+      }
       if (e.target.closest('[data-open-teacher-modal]')) {
         closeDrawer();
         TW.Views.settings.openModal('guru');
         return;
       }
       const r = e.target.closest('[data-route]');
-      if (r) { closeDrawer(); app.navigate(r.dataset.route); return; }
+      if (r) {
+        closeDrawer();
+        const extra = r.dataset.navTab ? { tab: r.dataset.navTab } : {};
+        app.navigate(r.dataset.route, extra);
+        return;
+      }
       if (e.target.closest('#bn-menu')) { $('drawer').hidden = false; return; }
       if (e.target.closest('[data-drawer-close]')) { closeDrawer(); return; }
       if (e.target.closest('[data-logout]')) logout();
     });
+
     refreshShell();
+    applyMiniSidebar(isMiniSidebar());
   }
 
   const closeDrawer = () => { const d = $('drawer'); if (d) d.hidden = true; };
@@ -144,6 +320,7 @@ TW.App = (() => {
   function refreshShell() {
     const cfg = TW.DB.getSettings();
     applyTheme(cfg);
+    const mini = isMiniSidebar();
 
     const sbBrand = $('sb-brand');
     if (sbBrand) {
@@ -151,27 +328,32 @@ TW.App = (() => {
         ? `<div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white p-1 shadow-sm"><img src="${esc(cfg.logoSekolah)}" alt="Logo Sekolah" class="max-h-full max-w-full object-contain"></div>`
         : brandCrestSVG('h-10 w-10 shrink-0');
       sbBrand.innerHTML = `
-        <div class="flex items-center gap-3">
-          ${emblem}
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5">
-              <span class="text-base font-extrabold tracking-tight text-white">Teras<span style="color:var(--brand-accent-light)">Wali</span></span>
-              <span class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">${esc(cfg.kelas)}</span>
+        <div class="sb-brand-row flex items-center justify-between gap-2.5">
+          <div class="flex min-w-0 items-center gap-3">
+            ${emblem}
+            <div class="sb-hide min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="text-base font-extrabold tracking-tight text-white">Teras<span style="color:var(--brand-accent-light)">Wali</span></span>
+                <span class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">${esc(cfg.kelas)}</span>
+              </div>
+              <div class="truncate text-xs text-slate-400" title="${esc(cfg.sekolah)}">${esc(cfg.sekolah)}</div>
             </div>
-            <div class="truncate text-xs text-slate-400" title="${esc(cfg.sekolah)}">${esc(cfg.sekolah)}</div>
           </div>
+          <button type="button" id="sb-collapse-btn" class="sb-collapse-btn" aria-label="${mini ? 'Perluas panel navigasi' : 'Ciutkan panel navigasi'}" title="${mini ? 'Perluas panel navigasi' : 'Ciutkan panel navigasi'}">
+            ${icon(mini ? 'panel-left-open' : 'panel-left-close', 'h-4 w-4')}
+          </button>
         </div>`;
     }
 
     const who = $('sb-who');
     if (who) {
       who.innerHTML = `
-        ${teacherAvatarHTML(cfg, 'h-10 w-10', 'text-xs')}
-        <div class="min-w-0 flex-1">
+        ${teacherAvatarHTML(cfg, 'h-9 w-9', 'text-xs')}
+        <div class="sb-hide min-w-0 flex-1">
           <div class="truncate text-xs font-bold text-white">${esc(cfg.namaWali)}</div>
           <div class="truncate text-[11px] text-slate-400">${esc(cfg.mapelWali || `Wali Kelas ${cfg.kelas}`)}</div>
         </div>
-        <span class="rounded-md p-1 text-slate-400 group-hover:text-white">${icon('pen-square', 'h-3.5 w-3.5')}</span>`;
+        <span class="sb-hide rounded-md p-1 text-slate-400 group-hover:text-white">${icon('pen-square', 'h-3.5 w-3.5')}</span>`;
     }
 
     const mbBrand = $('tb-mobile-brand');
@@ -200,16 +382,40 @@ TW.App = (() => {
 
   function updateBadges() {
     const n = TW.DB.all('curhatInbox').filter((c) => c.status === 'Baru').length;
-    document.querySelectorAll('[data-badge]').forEach((b) => { b.textContent = n > 9 ? '9+' : n; b.hidden = n === 0; });
+    document.querySelectorAll('[data-badge]').forEach((b) => {
+      b.textContent = n > 9 ? '9+' : n;
+      b.hidden = n === 0;
+    });
+
+    const k = TW.Engine.kpis();
+    const needAtt = k.totalAktif > 0 && k.presensiTerisi === 0;
+    document.querySelectorAll('[data-att-warn]').forEach((dot) => {
+      dot.hidden = !needAtt;
+    });
   }
 
   function setActive() {
-    document.querySelectorAll('[data-route]').forEach((b) => b.classList.toggle('active', b.dataset.route === app.route));
-    const item = NAV.find((n) => n.id === app.route);
-    if (item) {
-      const t = $('tb-title'); if (t) t.textContent = item.short;
-      const g = $('tb-group'); if (g) g.textContent = item.group;
-      const c = $('tb-crumb'); if (c) c.textContent = item.label;
+    const activeKey = getActiveNavKey();
+    document.querySelectorAll('[data-nav-key]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.navKey === activeKey);
+    });
+    document.querySelectorAll('#bottom-nav [data-route]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.route === app.route);
+    });
+
+    const activeItem = ALL_ITEMS.find((it) => it.key === activeKey) || ALL_ITEMS.find((it) => it.id === app.route);
+    document.querySelectorAll('[data-acc-group]').forEach((box) => {
+      const has = activeItem?.groupId === box.dataset.accGroup;
+      box.classList.toggle('has-active', has);
+      if (has && !box.classList.contains('is-open')) {
+        setGroupOpen(box.dataset.accGroup, true, { persist: false });
+      }
+    });
+
+    if (activeItem) {
+      const t = $('tb-title'); if (t) t.textContent = activeItem.short || activeItem.label;
+      const g = $('tb-group'); if (g) g.textContent = activeItem.group || 'Beranda';
+      const c = $('tb-crumb'); if (c) c.textContent = activeItem.label;
     }
   }
 
@@ -295,7 +501,7 @@ TW.App = (() => {
       if (evt?.justLoggedIn) {
         pullAdminCloudData();
         if (evt.isDefaultPassword) {
-          TW.UI.toast('Anda masih memakai kata sandi bawaan. Segera ubah kata sandi melalui menu Pengaturan → Akun & Koneksi.', 'warn');
+          TW.UI.toast('Anda masih memakai kata sandi bawaan. Segera ubah kata sandi melalui menu Pengaturan → Akun & Koneksi Server.', 'warn');
         }
       }
     } else if (validRemoteSiswa || validLocalSiswa) {
