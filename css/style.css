@@ -265,11 +265,24 @@ textarea.input { resize: vertical; min-height: 4.6rem; line-height: 1.5; }
   font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase;
 }
 
-/* ---------- Sidebar Rail (Dark & Light Mode) ---------- */
+/* ---------- Sidebar Rail, Akordeon Hybrid & Mini-Mode (Dark & Light) ---------- */
 #sidebar {
-  background: linear-gradient(180deg, #0B1520 0%, #09121B 100%);
+  width: 16.5rem;
+  background:
+    radial-gradient(circle at 0% 0%, var(--brand-glow) 0%, transparent 45%),
+    linear-gradient(180deg, #0B1520 0%, #081019 100%);
   color: #CBD5E1;
+  transition: width .22s cubic-bezier(.16,1,.3,1);
 }
+#main-wrap {
+  transition: padding-left .22s cubic-bezier(.16,1,.3,1);
+}
+@media (min-width: 1024px) {
+  #main-wrap { padding-left: 16.5rem; }
+  html.sb-mini #sidebar { width: 4.75rem; }
+  html.sb-mini #main-wrap { padding-left: 4.75rem; }
+}
+
 #sidebar nav {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.14) transparent;
@@ -278,51 +291,194 @@ textarea.input { resize: vertical; min-height: 4.6rem; line-height: 1.5; }
 #sidebar nav::-webkit-scrollbar-track { background: transparent; }
 #sidebar nav::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.14); border-radius: 999px; }
 
-.rail-group-label {
-  padding: 0.85rem 0.75rem 0.35rem; font-size: 0.68rem; font-weight: 700;
-  letter-spacing: 0.07em; text-transform: uppercase; color: #94A3B8;
+.sb-collapse-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.85rem; height: 1.85rem; border-radius: 0.55rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.05); color: #94A3B8;
+  transition: all .15s ease; flex-shrink: 0;
 }
+.sb-collapse-btn:hover { background: rgb(255 255 255 / 0.12); color: #FFFFFF; }
+
+/* Tombol Utama Pinned (Dasbor) */
 .nav-link {
-  position: relative; display: flex; align-items: center; gap: 0.7rem; width: 100%;
-  border-radius: 0.6rem; padding: 0.56rem 0.75rem; font-size: 0.85rem; font-weight: 500;
-  color: #CBD5E1; text-align: left; transition: background .14s, color .14s;
+  position: relative; display: flex; align-items: center; gap: 0.68rem; width: 100%;
+  border-radius: 0.72rem; padding: 0.54rem 0.68rem; font-size: 0.84rem; font-weight: 600;
+  color: #CBD5E1; text-align: left; border: 1px solid transparent;
+  transition: all .16s ease;
+}
+.nav-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.85rem; height: 1.85rem; border-radius: 0.55rem; flex-shrink: 0;
+  background: rgb(255 255 255 / 0.06); color: #94A3B8;
+  transition: all .16s ease;
 }
 .nav-link:hover { background: rgb(255 255 255 / 0.06); color: #FFFFFF; }
+.nav-link:hover .nav-ico { background: rgb(255 255 255 / 0.1); color: #F8FAFC; }
 .nav-link.active {
-  background: rgb(255 255 255 / 0.11);
-  color: #FFFFFF; font-weight: 600;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 28%, transparent) 0%, color-mix(in srgb, var(--brand-dark) 16%, transparent) 100%);
+  border-color: color-mix(in srgb, var(--brand-accent-light) 35%, transparent);
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px -4px rgb(0 0 0 / 0.35);
 }
-.nav-link.active svg { color: var(--brand-accent-light); }
-.nav-link.active::before {
-  content: ''; position: absolute; left: 0; top: 0.4rem; bottom: 0.4rem; width: 3px;
-  border-radius: 0 3px 3px 0; background: var(--brand-accent-light);
+.nav-link.active .nav-ico {
+  background: var(--brand);
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px var(--brand-glow);
 }
 
-/* Mode Sidebar Terang */
+/* Grup Akordeon Sidebar */
+.nav-acc {
+  border-radius: 0.78rem;
+  border: 1px solid rgb(255 255 255 / 0.06);
+  background: rgb(255 255 255 / 0.02);
+  padding: 0.25rem;
+  transition: background .16s ease, border-color .16s ease;
+}
+.nav-acc.is-open {
+  background: rgb(255 255 255 / 0.035);
+  border-color: rgb(255 255 255 / 0.1);
+}
+.nav-acc-head {
+  display: flex; align-items: center; gap: 0.6rem; width: 100%;
+  border-radius: 0.6rem; padding: 0.48rem 0.52rem;
+  font-size: 0.78rem; font-weight: 700; letter-spacing: 0.01em;
+  color: #E2E8F0; text-align: left; transition: background .14s ease, color .14s ease;
+}
+.nav-acc-head:hover { background: rgb(255 255 255 / 0.06); color: #FFFFFF; }
+.nav-acc.has-active .nav-acc-head { color: #FFFFFF; }
+.nav-acc.has-active .nav-acc-head .nav-ico {
+  background: color-mix(in srgb, var(--brand) 32%, transparent);
+  color: var(--brand-accent-light);
+}
+.nav-acc-chev {
+  margin-left: auto; color: #64748B; transition: transform .22s cubic-bezier(.16,1,.3,1), color .15s;
+  flex-shrink: 0;
+}
+.nav-acc.is-open .nav-acc-chev { transform: rotate(180deg); color: #CBD5E1; }
+
+/* Animasi Buka/Tutup Akordeon Mulus */
+.nav-acc-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows .22s cubic-bezier(.16,1,.3,1);
+}
+.nav-acc.is-open .nav-acc-body { grid-template-rows: 1fr; }
+.nav-acc-inner {
+  overflow: hidden;
+  padding-top: 0.1rem;
+}
+.nav-acc-list {
+  margin: 0.2rem 0 0.2rem 0.95rem;
+  padding-left: 0.65rem;
+  border-left: 1.5px solid rgb(255 255 255 / 0.12);
+  display: flex; flex-direction: column; gap: 0.15rem;
+}
+
+/* Sub-Item Menu di Dalam Akordeon */
+.nav-sub {
+  position: relative; display: flex; align-items: center; gap: 0.55rem; width: 100%;
+  border-radius: 0.56rem; padding: 0.44rem 0.6rem; font-size: 0.8rem; font-weight: 500;
+  color: #94A3B8; text-align: left; transition: all .14s ease;
+}
+.nav-sub:hover { background: rgb(255 255 255 / 0.06); color: #F1F5F9; }
+.nav-sub.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--brand) 30%, transparent) 0%, color-mix(in srgb, var(--brand) 12%, transparent) 100%);
+  color: #FFFFFF; font-weight: 700;
+}
+.nav-sub.active svg { color: var(--brand-accent-light); }
+.nav-sub.active::before {
+  content: ''; position: absolute; left: -0.74rem; top: 0.35rem; bottom: 0.35rem; width: 3px;
+  border-radius: 999px; background: var(--brand-accent-light);
+}
+
+/* Indikator Status Presensi / Notifikasi Mini */
+.nav-dot-warn {
+  margin-left: auto; width: 0.48rem; height: 0.48rem; border-radius: 9999px;
+  background: #F59E0B; box-shadow: 0 0 0 3px rgb(245 158 11 / 0.22); flex-shrink: 0;
+}
+
+/* Kondisi Mini-Rail Desktop (Diciutkan) */
+@media (min-width: 1024px) {
+  html.sb-mini #sidebar .sb-hide { display: none !important; }
+  html.sb-mini #sidebar #sb-brand { padding: 0.85rem 0.5rem; }
+  html.sb-mini #sidebar .sb-brand-row { justify-content: center; flex-direction: column; gap: 0.6rem; }
+  html.sb-mini #sidebar nav { padding: 0.5rem; }
+  html.sb-mini #sidebar .nav-link { justify-content: center; padding: 0.48rem; }
+  html.sb-mini #sidebar .nav-acc { padding: 0.18rem; border-color: transparent; background: transparent; }
+  html.sb-mini #sidebar .nav-acc-head { justify-content: center; padding: 0.42rem; position: relative; }
+  html.sb-mini #sidebar .nav-acc-body { display: none; }
+  html.sb-mini #sidebar .sb-card-prof { justify-content: center; padding: 0.45rem; }
+  html.sb-mini #sidebar .sb-logout { padding: 0.5rem; }
+}
+
+/* Mode Sidebar Terang (Light) */
 html[data-sidebar="light"] #sidebar {
-  background: #FFFFFF;
+  background:
+    radial-gradient(circle at 0% 0%, var(--brand-glow) 0%, transparent 40%),
+    #FFFFFF;
   color: #334155;
   border-right-color: #E2E8F0;
 }
-html[data-sidebar="light"] #sidebar .rail-group-label { color: #64748B; }
 html[data-sidebar="light"] #sidebar .border-white\/10 { border-color: #E2E8F0; }
 html[data-sidebar="light"] #sidebar .text-white { color: #0F172A; }
-html[data-sidebar="light"] #sidebar .nav-link { color: #475569; }
-html[data-sidebar="light"] #sidebar .nav-link:hover { background: #F1F5F9; color: #0F172A; }
+html[data-sidebar="light"] #sidebar .sb-collapse-btn {
+  border-color: #CBD5E1; background: #F8FAFC; color: #475569;
+}
+html[data-sidebar="light"] #sidebar .sb-collapse-btn:hover { background: #F1F5F9; color: #0F172A; }
+html[data-sidebar="light"] #sidebar .nav-link { color: #334155; }
+html[data-sidebar="light"] #sidebar .nav-ico { background: #F1F5F9; color: #64748B; }
+html[data-sidebar="light"] #sidebar .nav-link:hover { background: #F8FAFC; color: #0F172A; }
 html[data-sidebar="light"] #sidebar .nav-link.active {
+  background: var(--brand-soft); border-color: var(--brand-soft-border);
+  color: var(--brand-text); box-shadow: 0 2px 8px var(--brand-glow);
+}
+html[data-sidebar="light"] #sidebar .nav-link.active .nav-ico {
+  background: var(--brand); color: #FFFFFF;
+}
+html[data-sidebar="light"] #sidebar .nav-acc {
+  border-color: #E2E8F0; background: #F8FAFC;
+}
+html[data-sidebar="light"] #sidebar .nav-acc.is-open {
+  background: #FFFFFF; border-color: #CBD5E1; box-shadow: 0 1px 3px rgb(15 23 42 / 0.04);
+}
+html[data-sidebar="light"] #sidebar .nav-acc-head { color: #1E293B; }
+html[data-sidebar="light"] #sidebar .nav-acc-head:hover { background: #F1F5F9; color: #0F172A; }
+html[data-sidebar="light"] #sidebar .nav-acc.has-active .nav-acc-head .nav-ico {
+  background: var(--brand-soft); color: var(--brand);
+}
+html[data-sidebar="light"] #sidebar .nav-acc-list { border-left-color: #E2E8F0; }
+html[data-sidebar="light"] #sidebar .nav-sub { color: #475569; }
+html[data-sidebar="light"] #sidebar .nav-sub:hover { background: #F1F5F9; color: #0F172A; }
+html[data-sidebar="light"] #sidebar .nav-sub.active {
   background: var(--brand-soft); color: var(--brand-text);
 }
-html[data-sidebar="light"] #sidebar .nav-link.active svg { color: var(--brand); }
-html[data-sidebar="light"] #sidebar .nav-link.active::before { background: var(--brand); }
+html[data-sidebar="light"] #sidebar .nav-sub.active svg { color: var(--brand); }
+html[data-sidebar="light"] #sidebar .nav-sub.active::before { background: var(--brand); }
 html[data-sidebar="light"] #sidebar .sb-card-prof { background: #F8FAFC; border-color: #E2E8F0; }
 html[data-sidebar="light"] #sidebar .sb-logout { background: #F8FAFC; border-color: #CBD5E1; color: #334155; }
 
-.drawer-link {
-  display: flex; align-items: center; gap: 0.65rem; width: 100%; border-radius: 0.7rem;
-  border: 1px solid #E2E8F0; background: #FFF; padding: 0.65rem 0.8rem;
-  font-size: 0.84rem; font-weight: 600; color: #334155; text-align: left;
+/* Drawer Mobile Akordeon */
+.mob-acc {
+  border-radius: 0.85rem; border: 1px solid #E2E8F0; background: #FFFFFF; overflow: hidden;
 }
-.drawer-link.active { background: var(--brand-soft); border-color: var(--brand-soft-border); color: var(--brand-text); }
+.mob-acc-head {
+  display: flex; align-items: center; gap: 0.6rem; width: 100%;
+  padding: 0.7rem 0.85rem; font-size: 0.82rem; font-weight: 700; color: #1E293B; text-align: left;
+}
+.mob-acc-body {
+  display: grid; grid-template-rows: 0fr; transition: grid-template-rows .2s ease;
+}
+.mob-acc.is-open .mob-acc-body { grid-template-rows: 1fr; }
+.mob-acc-chev { margin-left: auto; color: #64748B; transition: transform .2s ease; }
+.mob-acc.is-open .mob-acc-chev { transform: rotate(180deg); }
+
+.drawer-link {
+  display: flex; align-items: center; gap: 0.55rem; width: 100%; border-radius: 0.6rem;
+  border: 1px solid #E2E8F0; background: #F8FAFC; padding: 0.55rem 0.7rem;
+  font-size: 0.8rem; font-weight: 600; color: #334155; text-align: left;
+}
+.drawer-link.active { background: var(--brand-soft); border-color: var(--brand-soft-border); color: var(--brand-text); font-weight: 700; }
 
 .nav-badge {
   margin-left: auto; min-width: 1.25rem; height: 1.25rem; padding: 0 0.35rem;
