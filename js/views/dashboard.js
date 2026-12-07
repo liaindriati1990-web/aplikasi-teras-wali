@@ -1,9 +1,9 @@
-/* Dasbor — Pusat Pantau Eksekutif Kelas (Tren Kehadiran, Filter Periode Zona, & Profil Guru) */
+/* Dasbor — Ringkasan Eksekutif Kelas, Tren Kehadiran, & Pemantauan Zona Kehadiran */
 window.TW = window.TW || {};
 TW.Views = TW.Views || {};
 
 TW.Views.dashboard = {
-  title: 'Dasbor Pantau',
+  title: 'Dasbor Utama',
   zonePeriod: 'month',
 
   render(root) {
@@ -30,7 +30,7 @@ TW.Views.dashboard = {
     const hadirVal = k.presensiTerisi
       ? `${k.hadirHariIni}<span class="text-base font-medium text-slate-400">/${k.totalAktif}</span>`
       : '<span class="text-xl text-slate-400">—</span>';
-    const hadirSub = k.presensiTerisi ? 'tercatat hadir hari ini' : 'Presensi hari ini belum direkam';
+    const hadirSub = k.presensiTerisi ? 'peserta didik tercatat hadir hari ini' : 'Presensi hari ini belum diisi';
 
     const totalZ = Math.max(1, z.list.length);
     const pctBar = (n) => Math.round((n / totalZ) * 100);
@@ -49,11 +49,10 @@ TW.Views.dashboard = {
         <div class="mt-2 text-xs font-medium text-slate-600">${l.hint}</div>
       </div>`;
 
-    const periodLabels = { month: 'Bulan Ini', '30d': '30 Hari Terakhir', all: 'Semua Waktu' };
+    const periodLabels = { month: 'Bulan Berjalan', '30d': '30 Hari Terakhir', all: 'Seluruh Periode' };
     const avgTrendPct = trend.length ? Math.round(trend.reduce((s, d) => s + d.pct, 0) / trend.length) : null;
 
     root.innerHTML = `
-      <!-- Hero Banner Dasbor + Kartu Profil Foto Wali Kelas -->
       <div class="page-hero mb-5 p-5 sm:p-6">
         <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
@@ -63,7 +62,7 @@ TW.Views.dashboard = {
             <h1 class="mt-2.5 text-2xl font-extrabold text-white sm:text-3xl">Dasbor Kelas ${esc(cfg.kelas)}</h1>
             <p class="mt-1 text-xs text-white/90 sm:text-sm">${esc(cfg.sekolah)} · Tahun Ajaran ${esc(cfg.tahunAjaran || '-')}</p>
             <div class="no-print mt-4 flex flex-wrap gap-2">
-              <button class="btn glass-chip btn-sm" data-go="attendance">${icon('calendar-check-2', 'h-3.5 w-3.5')} ${k.presensiTerisi ? 'Lihat Presensi' : 'Rekam Presensi'}</button>
+              <button class="btn glass-chip btn-sm" data-go="attendance">${icon('calendar-check-2', 'h-3.5 w-3.5')} ${k.presensiTerisi ? 'Lihat Presensi' : 'Catat Presensi'}</button>
               <button class="btn glass-chip btn-sm" data-go="guruwali">${icon('compass', 'h-3.5 w-3.5')} Tugas Guru Wali (${k.dampinganAktif} Binaan)</button>
             </div>
           </div>
@@ -71,7 +70,7 @@ TW.Views.dashboard = {
           <button type="button" id="db-teacher-card" class="glass-chip group flex items-center gap-3.5 rounded-2xl p-3.5 text-left transition hover:bg-white/20">
             ${teacherAvatarHTML(cfg, 'h-14 w-14', 'text-base')}
             <div class="min-w-0">
-              <div class="text-xs font-bold uppercase tracking-wider text-white/80">Pengampu Kelas</div>
+              <div class="text-xs font-bold uppercase tracking-wider text-white/80">Wali Kelas</div>
               <div class="text-sm font-extrabold text-white">${esc(cfg.namaWali)}</div>
               <div class="text-xs text-white/85">${esc(cfg.mapelWali || `Wali Kelas ${cfg.kelas}`)}</div>
               ${cfg.nipWali ? `<div class="mt-0.5 font-mono text-xs text-white/75">NIP. ${esc(cfg.nipWali)}</div>` : ''}
@@ -82,19 +81,17 @@ TW.Views.dashboard = {
 
       ${k.presensiTerisi === 0 ? `
       <div class="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/80 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-        <span class="flex items-center gap-2.5 font-medium">${icon('clock', 'h-4 w-4 text-amber-700')} Daftar hadir untuk tanggal hari ini belum direkam.</span>
-        <button class="btn btn-warn btn-sm" data-go="attendance">Isi Daftar Hadir</button>
+        <span class="flex items-center gap-2.5 font-medium">${icon('clock', 'h-4 w-4 text-amber-700')} Daftar hadir peserta didik untuk hari ini belum dicatat.</span>
+        <button class="btn btn-warn btn-sm" data-go="attendance">Catat Daftar Hadir</button>
       </div>` : ''}
 
-      <!-- 4 Kartu KPI -->
       <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        ${kpi('users', 'Siswa Aktif', k.totalAktif, 'terdaftar aktif di kelas', 'var(--brand)', 'bg-slate-100 text-brand')}
+        ${kpi('users', 'Peserta Didik Aktif', k.totalAktif, 'terdaftar aktif di kelas', 'var(--brand)', 'bg-slate-100 text-brand')}
         ${kpi('user-check', 'Hadir Hari Ini', hadirVal, hadirSub, '#0284C7', 'bg-sky-100/80 text-sky-700')}
-        ${kpi('inbox', 'Bilik Curhat Baru', k.curhatBaru, 'pesan menunggu respons', '#E11D48', 'bg-rose-100/80 text-rose-700')}
-        ${kpi('handshake', 'Tindak Lanjut Aktif', k.tindakAktif, 'kesepakatan berstatus Proses', '#D97706', 'bg-amber-100/80 text-amber-700')}
+        ${kpi('inbox', 'Pesan Konseling Baru', k.curhatBaru, 'menunggu tanggapan wali kelas', '#E11D48', 'bg-rose-100/80 text-rose-700')}
+        ${kpi('handshake', 'Pembinaan Berjalan', k.tindakAktif, 'catatan berstatus Proses', '#D97706', 'bg-amber-100/80 text-amber-700')}
       </div>
 
-      <!-- Grafik Tren Kehadiran 10 Pertemuan Terakhir -->
       <section class="card mt-6 overflow-hidden">
         <div class="band-slate flex flex-wrap items-center justify-between gap-2 px-5 py-3">
           <div>
@@ -112,7 +109,7 @@ TW.Views.dashboard = {
         </div>
         <div class="p-4 sm:p-5">
           ${trend.length ? `
-            <div class="grid grid-cols-${Math.min(10, Math.max(trend.length, 5))} gap-2 sm:gap-3" style="grid-template-columns:repeat(${trend.length},minmax(0,1fr))">
+            <div class="grid gap-2 sm:gap-3" style="grid-template-columns:repeat(${trend.length},minmax(0,1fr))">
               ${trend.map((d) => {
                 const tot = Math.max(1, d.total);
                 const pH = (d.H / tot) * 100;
@@ -120,7 +117,7 @@ TW.Views.dashboard = {
                 const pI = (d.I / tot) * 100;
                 const pA = (d.A / tot) * 100;
                 return `
-                  <div class="group flex flex-col items-center gap-1.5" title="${esc(fmtDate(d.date, true))} · H:${d.H} S:${d.S} I:${d.I} A:${d.A} (${d.pct}%)">
+                  <div class="group flex flex-col items-center gap-1.5" title="${esc(fmtDate(d.date, true))} · Hadir:${d.H} Sakit:${d.S} Izin:${d.I} Alpa:${d.A} (${d.pct}%)">
                     <div class="font-mono text-xs font-bold text-slate-700">${d.pct}%</div>
                     <div class="flex h-28 w-full max-w-[2.2rem] flex-col-reverse overflow-hidden rounded-lg bg-slate-100 ring-1 ring-inset ring-slate-200">
                       ${pH ? `<div style="height:${pH}%;background:var(--brand)" class="w-full transition-all"></div>` : ''}
@@ -131,16 +128,15 @@ TW.Views.dashboard = {
                     <div class="font-mono text-xs font-medium text-slate-500">${esc(d.shortLabel)}</div>
                   </div>`;
               }).join('')}
-            </div>` : TW.UI.empty('bar-chart-3', 'Belum ada catatan presensi untuk menampilkan grafik tren.')}
+            </div>` : TW.UI.empty('bar-chart-3', 'Belum terdapat catatan presensi untuk menampilkan grafik tren.')}
         </div>
       </section>
 
-      <!-- Mesin Lampu Lalu Lintas Kehadiran + Filter Periode -->
       <div class="mt-6 grid gap-5 lg:grid-cols-12">
         <section class="lg:col-span-5">
           <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Distribusi Zona Kehadiran</h2>
-            <select id="db-zone-period" class="input w-auto py-1 text-xs font-semibold" aria-label="Filter periode zona kehadiran">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Distribusi Status Kehadiran</h2>
+            <select id="db-zone-period" class="input w-auto py-1 text-xs font-semibold" aria-label="Pilih periode evaluasi kehadiran">
               ${Object.entries(periodLabels).map(([val, lbl]) => `<option value="${val}" ${view.zonePeriod === val ? 'selected' : ''}>${lbl}</option>`).join('')}
             </select>
           </div>
@@ -151,14 +147,13 @@ TW.Views.dashboard = {
           </div>
         </section>
 
-        <!-- Daftar Prioritas Kuning & Merah -->
         <section class="lg:col-span-7">
           <div class="mb-2.5 flex items-center justify-between">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Daftar Pantau Prioritas (${esc(periodLabels[view.zonePeriod])})</h2>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Daftar Pemantauan Prioritas (${esc(periodLabels[view.zonePeriod])})</h2>
             <span class="rounded-full bg-rose-100 px-2.5 py-0.5 font-mono text-xs font-bold text-rose-800">${watch.length} siswa</span>
           </div>
           <div class="card divide-y divide-slate-100 overflow-hidden">
-            <div class="band-amber px-4 py-2.5 text-xs font-bold">Siswa dengan Alpa ≥ 2 pada periode terpilih</div>
+            <div class="band-amber px-4 py-2.5 text-xs font-bold">Peserta didik dengan akumulasi Alpa ≥ 2 pada periode terpilih</div>
             ${watch.length ? watch.map((w) => `
               <div class="flex flex-col gap-3 border-l-4 ${w.light.border} p-4 sm:flex-row sm:items-center">
                 <div class="flex min-w-0 flex-1 items-center gap-3">
@@ -167,16 +162,16 @@ TW.Views.dashboard = {
                     <button class="truncate text-left text-sm font-bold text-slate-900 hover:text-brand hover:underline" data-profile="${esc(w.student.id)}">${esc(w.student.nama)}</button>
                     <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
                       ${E.lightBadge(w.alpa, { showHint: true })}
-                      <span class="font-mono text-xs">Alpa: <b class="text-slate-900">${w.alpa}x</b></span>
+                      <span class="font-mono text-xs">Alpa: <b class="text-slate-900">${w.alpa} kali</b></span>
                       ${w.handled ? `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">${icon('check-circle-2', 'h-3 w-3')} ${esc(w.followUpBadge)}</span>` : ''}
                     </div>
                   </div>
                 </div>
                 <div class="no-print flex gap-2">
-                  <button class="btn btn-soft btn-sm flex-1 sm:flex-none" data-go="comms" data-sid="${esc(w.student.id)}" data-tpl="alpa">${icon('send', 'h-3.5 w-3.5')} Hubungi Ortu</button>
+                  <button class="btn btn-soft btn-sm flex-1 sm:flex-none" data-go="comms" data-sid="${esc(w.student.id)}" data-tpl="alpa">${icon('send', 'h-3.5 w-3.5')} Hubungi Orang Tua</button>
                   <button class="btn btn-warn btn-sm flex-1 sm:flex-none" data-go="restorative" data-sid="${esc(w.student.id)}">${icon('handshake', 'h-3.5 w-3.5')} Tindak Lanjut</button>
                 </div>
-              </div>`).join('') : TW.UI.empty('shield-check', 'Seluruh siswa aktif berada pada Zona Aman', `Tidak ada siswa dengan akumulasi Alpa >= 2 pada periode ${periodLabels[view.zonePeriod]}.`)}
+              </div>`).join('') : TW.UI.empty('shield-check', 'Seluruh peserta didik berada dalam status Aman', `Tidak terdapat peserta didik dengan akumulasi Alpa ≥ 2 pada periode ${periodLabels[view.zonePeriod]}.`)}
           </div>
         </section>
       </div>`;
