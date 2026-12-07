@@ -1,10 +1,10 @@
-/* TerasWali — DB: Single Source of Truth, Validasi Relasional, & Sinkronisasi Aman (Merge-Safe)
+/* TerasWali — DB: Basis Data Relasional, Validasi Integritas, Autentikasi Server, & Sinkronisasi
  *
  * Arsitektur Relasional Dua Lingkup Perwalian:
  *  1. Kewalikelasan (Kelas Ampuan): Tabel induk `students`, dirujuk via FK `studentId` oleh
  *     `attendance`, `restorativeLogs`, `characterJournals`, `curhatInbox`, dan `parentComms`.
- *  2. Tugas Guru Wali (Permendikdasmen No. 11/2025 — dapat lintas kelas): Tabel induk `gwProfiles`
- *     diinput manual oleh guru, dirujuk via FK `menteeId` oleh `gwAcademic`, `gwCompetency`, dan `gwCollab`.
+ *  2. Tugas Guru Wali (Permendikdasmen No. 11/2025): Tabel induk `gwProfiles`, dirujuk via
+ *     FK `menteeId` oleh `gwAcademic`, `gwCompetency`, dan `gwCollab`.
  */
 window.TW = window.TW || {};
 
@@ -14,8 +14,9 @@ TW.DB = (() => {
   const KEY = C.STORAGE_KEYS?.DB || 'teraswali_db';
   const SETTINGS_KEY = C.STORAGE_KEYS?.SETTINGS || 'teraswali_settings';
   const DELETED_KEY = C.STORAGE_KEYS?.DELETED || 'teraswali_deleted_ids';
+  const OFFLINE_FALLBACK = { user: 'walikelas', pass: '1234' };
 
-  /** 1 key = 1 tab Google Sheets. Urutan kolom = urutan header tab. */
+  /** 1 kunci tabel = 1 tab Google Sheets. */
   const SCHEMA = {
     students: ['id', 'nisn', 'nama', 'gender', 'tempatLahir', 'tanggalLahir', 'namaOrtu', 'waOrtu', 'status', 'catatanKhusus', 'kodeAkses'],
     attendance: ['id', 'tanggal', 'studentId', 'status'],
@@ -23,7 +24,6 @@ TW.DB = (() => {
     characterJournals: ['id', 'tanggal', 'studentId', 'kategori', 'catatan'],
     curhatInbox: ['id', 'tanggal', 'studentId', 'isAnonim', 'topik', 'pesan', 'status', 'catatanSolusi'],
     parentComms: ['id', 'tanggal', 'studentId', 'jenis', 'ringkasanHasil', 'via'],
-    // Lingkup Tugas Guru Wali (input manual murid binaan lintas kelas + relasi FK menteeId)
     gwProfiles: ['id', 'nisn', 'nama', 'kelas', 'gender', 'namaOrtu', 'waOrtu', 'gayaBelajar', 'minatBakat', 'tingkatBimbingan', 'targetSemester', 'status'],
     gwAcademic: ['id', 'tanggal', 'menteeId', 'mapel', 'kendala', 'tindakLanjut', 'status'],
     gwCompetency: ['id', 'tanggal', 'menteeId', 'aspek', 'kegiatan', 'capaian'],
@@ -65,8 +65,8 @@ TW.DB = (() => {
   };
 
   const DEFAULT_SETTINGS = {
-    username: C.DEFAULT_USERNAME || 'walikelas',
-    pin: C.DEFAULT_PIN || '1234',
+    username: OFFLINE_FALLBACK.user,
+    pin: OFFLINE_FALLBACK.pass,
     instansi: C.INSTANSI || 'Pemerintah Daerah / Dinas Pendidikan',
     sekolah: C.SEKOLAH || 'SMP Negeri 1 Nusantara',
     npsn: C.NPSN || '',
@@ -95,14 +95,14 @@ TW.DB = (() => {
   let deletedIds = [];
   let syncTimer = null;
 
-  /* ------------------------------ SEED ------------------------------ */
+  /* ------------------------------ DATA AWAL ------------------------------ */
   function buildDefaultPrograms() {
     return [
-      { id: 'gwp1', periode: 'Awal Semester', kegiatan: 'Identifikasi & pemetaan profil belajar, minat-bakat, serta kerentanan murid dampingan', tupoksi: 'Pemetaan Murid', jadwal: 'Juli – Agustus', status: 'Terlaksana', buktiFisik: 'Dokumen Profil Murid Dampingan' },
-      { id: 'gwp2', periode: 'Bulanan', kegiatan: 'Konsultasi akademik berkala dan pemantauan ketuntasan belajar mata pelajaran', tupoksi: 'Pendampingan Akademik', jadwal: 'Minggu ke-2 tiap bulan', status: 'Berjalan', buktiFisik: 'Jurnal Pendampingan Akademik' },
-      { id: 'gwp3', periode: 'Bulanan', kegiatan: 'Pembinaan karakter disiplin positif, kebiasaan baik, dan eksplorasi ekstrakurikuler/minat', tupoksi: 'Kompetensi & Karakter', jadwal: 'Minggu ke-4 tiap bulan', status: 'Berjalan', buktiFisik: 'Catatan Perkembangan Karakter & Minat' },
-      { id: 'gwp4', periode: 'Insidental / Berkala', kegiatan: 'Konferensi kasus & kolaborasi bersama Guru Mapel, Guru BK, Wali Kelas, dan Orang Tua', tupoksi: 'Koordinasi & Mediasi', jadwal: 'Sesuai kebutuhan & tengah semester', status: 'Berjalan', buktiFisik: 'Notula & Log Koordinasi Kolaboratif' },
-      { id: 'gwp5', periode: 'Akhir Semester', kegiatan: 'Penyusunan laporan capaian pendampingan murid kepada Kepala Satuan Pendidikan (Bukti 2 JP)', tupoksi: 'Evaluasi & Pelaporan', jadwal: 'Desember / Juni', status: 'Terencana', buktiFisik: 'Laporan Kinerja Guru Wali disahkan Kepsek' },
+      { id: 'gwp1', periode: 'Awal Semester', kegiatan: 'Identifikasi dan pemetaan profil belajar, minat-bakat, serta kerentanan peserta didik binaan', tupoksi: 'Pemetaan Murid', jadwal: 'Juli – Agustus', status: 'Terlaksana', buktiFisik: 'Dokumen Profil Peserta Didik Binaan' },
+      { id: 'gwp2', periode: 'Bulanan', kegiatan: 'Konsultasi akademik berkala dan pemantauan ketuntasan belajar mata pelajaran', tupoksi: 'Pendampingan Akademik', jadwal: 'Minggu ke-2 setiap bulan', status: 'Berjalan', buktiFisik: 'Jurnal Pendampingan Akademik' },
+      { id: 'gwp3', periode: 'Bulanan', kegiatan: 'Pembinaan karakter disiplin positif, pembiasaan baik, serta pengembangan minat dan bakat', tupoksi: 'Kompetensi & Karakter', jadwal: 'Minggu ke-4 setiap bulan', status: 'Berjalan', buktiFisik: 'Catatan Perkembangan Karakter & Minat' },
+      { id: 'gwp4', periode: 'Insidental / Berkala', kegiatan: 'Konferensi kasus dan koordinasi bersama Guru Mata Pelajaran, Guru BK, Wali Kelas, serta Orang Tua', tupoksi: 'Koordinasi & Mediasi', jadwal: 'Sesuai kebutuhan & tengah semester', status: 'Berjalan', buktiFisik: 'Notula & Log Koordinasi Kolaboratif' },
+      { id: 'gwp5', periode: 'Akhir Semester', kegiatan: 'Penyusunan laporan capaian pendampingan peserta didik kepada Kepala Satuan Pendidikan (Ekuivalensi 2 JP)', tupoksi: 'Evaluasi & Pelaporan', jadwal: 'Desember / Juni', status: 'Terencana', buktiFisik: 'Laporan Kinerja Guru Wali disahkan Kepala Sekolah' },
     ];
   }
 
@@ -110,13 +110,13 @@ TW.DB = (() => {
     const wa = U.normalizeWA;
     const students = [
       { id: 's1', nisn: '0081234101', nama: 'Ahmad Fauzi Ramadhan', gender: 'L', tempatLahir: 'Bandung', tanggalLahir: '2013-07-14', namaOrtu: 'Bapak Hendra Ramadhan', waOrtu: wa('0812-3456-7801'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's2', nisn: '0081234202', nama: 'Siti Nurhaliza', gender: 'P', tempatLahir: 'Cimahi', tanggalLahir: '2013-11-03', namaOrtu: 'Ibu Aminah', waOrtu: wa('0852 3456 7802'), status: 'Aktif', catatanKhusus: 'Alergi seafood', kodeAkses: '' },
+      { id: 's2', nisn: '0081234202', nama: 'Siti Nurhaliza', gender: 'P', tempatLahir: 'Cimahi', tanggalLahir: '2013-11-03', namaOrtu: 'Ibu Aminah', waOrtu: wa('0852 3456 7802'), status: 'Aktif', catatanKhusus: 'Alergi makanan laut', kodeAkses: '' },
       { id: 's3', nisn: '0081234303', nama: 'Budi Santoso', gender: 'L', tempatLahir: 'Sumedang', tanggalLahir: '2013-04-21', namaOrtu: 'Bapak Slamet Santoso', waOrtu: wa('0813-3456-7803'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's4', nisn: '0081234404', nama: 'Dewi Lestari', gender: 'P', tempatLahir: 'Garut', tanggalLahir: '2013-09-08', namaOrtu: 'Ibu Sri Wahyuni', waOrtu: wa('0878 3456 7804'), status: 'Aktif', catatanKhusus: 'Sering sakit maag. Tinggal bersama nenek.', kodeAkses: '' },
+      { id: 's4', nisn: '0081234404', nama: 'Dewi Lestari', gender: 'P', tempatLahir: 'Garut', tanggalLahir: '2013-09-08', namaOrtu: 'Ibu Sri Wahyuni', waOrtu: wa('0878 3456 7804'), status: 'Aktif', catatanKhusus: 'Riwayat sakit maag berkala; tinggal bersama nenek.', kodeAkses: '' },
       { id: 's5', nisn: '0081234505', nama: 'Rizky Pratama', gender: 'L', tempatLahir: 'Bandung', tanggalLahir: '2013-02-19', namaOrtu: 'Bapak Agus Pratama', waOrtu: wa('0819-3456-7805'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
       { id: 's6', nisn: '0081234606', nama: 'Anisa Putri Maharani', gender: 'P', tempatLahir: 'Tasikmalaya', tanggalLahir: '2013-12-27', namaOrtu: 'Ibu Ratna Dewi', waOrtu: wa('0821 3456 7806'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's7', nisn: '0081234707', nama: 'Muhammad Daffa Alfarizi', gender: 'L', tempatLahir: 'Jakarta', tanggalLahir: '2013-05-30', namaOrtu: 'Bapak Irfan Alfarizi', waOrtu: wa('0815-3456-7807'), status: 'Aktif', catatanKhusus: 'Butuh duduk di barisan depan (mata minus).', kodeAkses: '' },
-      { id: 's8', nisn: '0081234808', nama: 'Kevin Aditya Nugroho', gender: 'L', tempatLahir: 'Bogor', tanggalLahir: '2013-08-12', namaOrtu: 'Ibu Linda Nugroho', waOrtu: wa('0816-3456-7808'), status: 'Pindah', catatanKhusus: 'Pindah ke SMPN 3 Bandung.', kodeAkses: '' },
+      { id: 's7', nisn: '0081234707', nama: 'Muhammad Daffa Alfarizi', gender: 'L', tempatLahir: 'Jakarta', tanggalLahir: '2013-05-30', namaOrtu: 'Bapak Irfan Alfarizi', waOrtu: wa('0815-3456-7807'), status: 'Aktif', catatanKhusus: 'Memerlukan tempat duduk barisan depan (gangguan penglihatan).', kodeAkses: '' },
+      { id: 's8', nisn: '0081234808', nama: 'Kevin Aditya Nugroho', gender: 'L', tempatLahir: 'Bogor', tanggalLahir: '2013-08-12', namaOrtu: 'Ibu Linda Nugroho', waOrtu: wa('0816-3456-7808'), status: 'Pindah', catatanKhusus: 'Mutasi ke SMPN 3 Bandung.', kodeAkses: '' },
     ];
 
     const days = U.lastWeekdays(10);
@@ -139,46 +139,46 @@ TW.DB = (() => {
     });
 
     const restorativeLogs = [
-      { id: 'r1', tanggal: days[7], studentId: 's4', pemicu: 'Tidak masuk tanpa keterangan sebanyak 3 kali dalam dua minggu.', kesepakatan: 'Dewi bersedia memberi kabar bila tidak bisa hadir; wali kelas dan nenek akan berkomunikasi tiap Jumat. Dewi dibantu teman sebangku mengejar materi.', status: 'Proses' },
-      { id: 'r2', tanggal: days[2], studentId: 's3', pemicu: 'Mengganggu teman saat pelajaran dan terlambat masuk kelas.', kesepakatan: 'Budi meminta maaf kepada teman yang terganggu, berjanji datang 10 menit sebelum bel, dan menjadi petugas piket pekan depan.', status: 'Selesai' },
+      { id: 'r1', tanggal: days[7], studentId: 's4', pemicu: 'Tidak hadir tanpa keterangan sebanyak 3 kali dalam dua pekan terakhir.', kesepakatan: 'Peserta didik bersedia menyampaikan pemberitahuan apabila berhalangan hadir; wali kelas berkoordinasi dengan wali murid setiap hari Jumat.', status: 'Proses' },
+      { id: 'r2', tanggal: days[2], studentId: 's3', pemicu: 'Mengganggu ketertiban kelas saat pembelajaran dan datang terlambat.', kesepakatan: 'Peserta didik menyampaikan permohonan maaf kepada teman sekelas dan berkomitmen hadir 10 menit sebelum bel masuk.', status: 'Selesai' },
     ];
 
     const characterJournals = [
-      { id: 'j1', tanggal: days[8], studentId: 's6', kategori: 'Prestasi', catatan: 'Juara 2 lomba cerdas cermat IPA tingkat kecamatan.' },
-      { id: 'j2', tanggal: days[6], studentId: 's1', kategori: 'Positif', catatan: 'Memimpin doa pagi dengan tertib dan mengingatkan teman merapikan sajadah.' },
-      { id: 'j3', tanggal: days[5], studentId: 's5', kategori: 'Pembinaan', catatan: 'Beberapa kali tidak mengerjakan PR. Sudah diajak berbincang santai tentang jadwal belajar di rumah.' },
+      { id: 'j1', tanggal: days[8], studentId: 's6', kategori: 'Prestasi', catatan: 'Meraih Juara 2 Lomba Cerdas Cermat IPA tingkat kecamatan.' },
+      { id: 'j2', tanggal: days[6], studentId: 's1', kategori: 'Positif', catatan: 'Memimpin doa pagi dengan tertib serta menjaga kebersihan ruang ibadah.' },
+      { id: 'j3', tanggal: days[5], studentId: 's5', kategori: 'Pembinaan', catatan: 'Belum mengumpulkan tugas rumah dua kali berturut-turut. Telah diberikan pembinaan penyusunan jadwal belajar di rumah.' },
     ];
 
     const curhatInbox = [
-      { id: 'c1', tanggal: days[9], studentId: 's2', isAnonim: false, topik: 'Pertemanan', pesan: 'Bu/Pak, saya merasa dijauhi oleh teman sekelompok sejak minggu lalu. Saya bingung harus bagaimana.', status: 'Baru', catatanSolusi: '' },
-      { id: 'c2', tanggal: days[8], studentId: null, isAnonim: true, topik: 'Perundungan', pesan: 'Ada teman yang sering diejek karena badannya saat istirahat di belakang kelas. Kasihan, tapi saya takut melapor langsung.', status: 'Baru', catatanSolusi: '' },
+      { id: 'c1', tanggal: days[9], studentId: 's2', isAnonim: false, topik: 'Hubungan Pertemanan', pesan: 'Ibu/Bapak Wali Kelas, saya mengalami kendala komunikasi dengan anggota kelompok belajar sejak pekan lalu. Mohon arahan penyelesaiannya.', status: 'Baru', catatanSolusi: '' },
+      { id: 'c2', tanggal: days[8], studentId: null, isAnonim: true, topik: 'Perundungan', pesan: 'Terdapat peserta didik yang kerap mendapat ejekan fisik saat jam istirahat di area belakang kelas. Mohon perhatian dan tindak lanjut.', status: 'Baru', catatanSolusi: '' },
     ];
 
     const parentComms = [
-      { id: 'p1', tanggal: days[7], studentId: 's4', jenis: 'Konfirmasi Alpa', ringkasanHasil: 'Nenek menyampaikan Dewi sempat sakit maag. Disepakati surat izin dikirim lewat WA bila berhalangan.', via: 'Telepon' },
-      { id: 'p2', tanggal: days[8], studentId: 's6', jenis: 'Apresiasi', ringkasanHasil: 'Orang tua senang dan berterima kasih atas kabar prestasi lomba cerdas cermat.', via: 'WhatsApp' },
+      { id: 'p1', tanggal: days[7], studentId: 's4', jenis: 'Konfirmasi Alpa', ringkasanHasil: 'Wali murid menyampaikan bahwa peserta didik mengalami gangguan maag. Disepakati surat izin disampaikan melalui WhatsApp apabila berhalangan.', via: 'Telepon' },
+      { id: 'p2', tanggal: days[8], studentId: 's6', jenis: 'Apresiasi', ringkasanHasil: 'Orang tua menyampaikan apresiasi atas informasi capaian prestasi lomba cerdas cermat peserta didik.', via: 'WhatsApp' },
     ];
 
     const gwProfiles = [
-      { id: 'm1', nisn: '0081234404', nama: 'Dewi Lestari', kelas: 'VII-A', gender: 'P', namaOrtu: 'Ibu Sri Wahyuni', waOrtu: wa('0878 3456 7804'), gayaBelajar: 'Visual', minatBakat: 'Seni menggambar & cerita pendek', tingkatBimbingan: 'Prioritas Intensif', targetSemester: 'Kehadiran stabil >=90% dan tuntas tugas Matematika & IPA.', status: 'Aktif' },
-      { id: 'm2', nisn: '0079812301', nama: 'Fajar Nugraha Pratama', kelas: 'VIII-B', gender: 'L', namaOrtu: 'Bapak Dedi Pratama', waOrtu: wa('0812-8877-2101'), gayaBelajar: 'Kinestetik', minatBakat: 'Futsal & rekayasa robotik sederhana', tingkatBimbingan: 'Bimbingan Akademik', targetSemester: 'Tuntas seluruh tugas praktik & disiplin waktu belajar.', status: 'Aktif' },
-      { id: 'm3', nisn: '0076511904', nama: 'Nabila Zahra Khairunnisa', kelas: 'IX-A', gender: 'P', namaOrtu: 'Ibu Rina Kusuma', waOrtu: wa('0856-9911-3344'), gayaBelajar: 'Campuran', minatBakat: 'Olimpiade Sains & perencanaan studi SMA/SMK', tingkatBimbingan: 'Mandiri', targetSemester: 'Pemantapan persiapan kelulusan & pemilihan sekolah lanjutan.', status: 'Aktif' },
-      { id: 'm4', nisn: '0081145609', nama: 'Raka Putra Mahendra', kelas: 'VII-C', gender: 'L', namaOrtu: 'Bapak Yudi Mahendra', waOrtu: wa('0813-7744-5522'), gayaBelajar: 'Auditori', minatBakat: 'Seni musik akustik & bahasa Inggris', tingkatBimbingan: 'Bimbingan Sosial-Emosional', targetSemester: 'Adaptasi lingkungan SMP & kepercayaan diri saat presentasi.', status: 'Aktif' },
+      { id: 'm1', nisn: '0081234404', nama: 'Dewi Lestari', kelas: 'VII-A', gender: 'P', namaOrtu: 'Ibu Sri Wahyuni', waOrtu: wa('0878 3456 7804'), gayaBelajar: 'Visual', minatBakat: 'Seni menggambar & penulisan cerita pendek', tingkatBimbingan: 'Prioritas Intensif', targetSemester: 'Kehadiran stabil minimal 90% dan ketuntasan tugas Matematika serta IPA.', status: 'Aktif' },
+      { id: 'm2', nisn: '0079812301', nama: 'Fajar Nugraha Pratama', kelas: 'VIII-B', gender: 'L', namaOrtu: 'Bapak Dedi Pratama', waOrtu: wa('0812-8877-2101'), gayaBelajar: 'Kinestetik', minatBakat: 'Futsal & rekayasa robotik sederhana', tingkatBimbingan: 'Bimbingan Akademik', targetSemester: 'Ketuntasan seluruh tugas praktik dan kedisiplinan waktu belajar.', status: 'Aktif' },
+      { id: 'm3', nisn: '0076511904', nama: 'Nabila Zahra Khairunnisa', kelas: 'IX-A', gender: 'P', namaOrtu: 'Ibu Rina Kusuma', waOrtu: wa('0856-9911-3344'), gayaBelajar: 'Campuran', minatBakat: 'Olimpiade Sains & perencanaan studi lanjut SMA/SMK', tingkatBimbingan: 'Mandiri', targetSemester: 'Pemantapan persiapan asesmen akhir serta pemilihan sekolah lanjutan.', status: 'Aktif' },
+      { id: 'm4', nisn: '0081145609', nama: 'Raka Putra Mahendra', kelas: 'VII-C', gender: 'L', namaOrtu: 'Bapak Yudi Mahendra', waOrtu: wa('0813-7744-5522'), gayaBelajar: 'Auditori', minatBakat: 'Seni musik akustik & bahasa Inggris', tingkatBimbingan: 'Bimbingan Sosial-Emosional', targetSemester: 'Penyesuaian lingkungan sekolah dan peningkatan kepercayaan diri saat presentasi.', status: 'Aktif' },
     ];
 
     const gwAcademic = [
-      { id: 'gwa1', tanggal: days[7], menteeId: 'm2', mapel: 'Matematika', kendala: 'Tertinggal materi sistem persamaan linear dan dua tugas belum dikumpulkan.', tindakLanjut: 'Pendampingan latihan terstruktur 20 menit sepulang sekolah & lembar kontrol mingguan.', status: 'Pantau' },
-      { id: 'gwa2', tanggal: days[5], menteeId: 'm3', mapel: 'IPA Terpadu', kendala: 'Membutuhkan pemetaan strategi belajar ujian akhir dan pengayaan soal.', tindakLanjut: 'Penyusunan jadwal belajar mandiri terukur & diskusi latihan soal tiap Rabu.', status: 'Tuntas' },
+      { id: 'gwa1', tanggal: days[7], menteeId: 'm2', mapel: 'Matematika', kendala: 'Tertinggal materi sistem persamaan linear dan dua tugas belum dikumpulkan.', tindakLanjut: 'Pendampingan latihan terstruktur selama 20 menit setelah jam pelajaran dengan lembar pemantauan mingguan.', status: 'Pantau' },
+      { id: 'gwa2', tanggal: days[5], menteeId: 'm3', mapel: 'IPA Terpadu', kendala: 'Memerlukan penyusunan strategi belajar asesmen akhir dan pengayaan soal.', tindakLanjut: 'Penyusunan jadwal belajar mandiri terukur serta pembahasan soal setiap hari Rabu.', status: 'Tuntas' },
     ];
 
     const gwCompetency = [
-      { id: 'gwc1', tanggal: days[6], menteeId: 'm4', aspek: 'Sosial-Emosional', kegiatan: 'Sesi dialog reflektif mengenai adaptasi pertemanan baru dan komunikasi asertif di kelas VII-C.', capaian: 'Murid mulai berani bertanya di kelas dan bergabung ekstrakurikuler musik.' },
-      { id: 'gwc2', tanggal: days[4], menteeId: 'm3', aspek: 'Karier & Studi Lanjut', kegiatan: 'Konsultasi pemetaan minat jurusan SMA/SMK berdasarkan bakat sains dan portofolio prestasi.', capaian: 'Murid menyusun 2 pilihan sekolah tujuan beserta target nilai rapor.' },
+      { id: 'gwc1', tanggal: days[6], menteeId: 'm4', aspek: 'Sosial-Emosional', kegiatan: 'Sesi bimbingan reflektif mengenai adaptasi pertemanan baru dan komunikasi asertif di kelas VII-C.', capaian: 'Peserta didik mulai aktif bertanya di kelas dan bergabung pada kegiatan ekstrakurikuler musik.' },
+      { id: 'gwc2', tanggal: days[4], menteeId: 'm3', aspek: 'Karier & Studi Lanjut', kegiatan: 'Konsultasi pemetaan minat jurusan SMA/SMK berdasarkan bakat sains dan portofolio prestasi.', capaian: 'Peserta didik menetapkan dua sekolah tujuan beserta target capaian nilai rapor.' },
     ];
 
     const gwCollab = [
-      { id: 'gwkl1', tanggal: days[7], menteeId: 'm1', mitra: 'Guru BK', pokokBahasan: 'Pemetaan kondisi keluarga Dewi yang tinggal bersama nenek serta kendala kesehatan maag.', tindakLanjut: 'Pendampingan empatik berkala bersama Wali Kelas & Guru BK.', status: 'Proses' },
-      { id: 'gwkl2', tanggal: days[6], menteeId: 'm2', mitra: 'Guru Mata Pelajaran', pokokBahasan: 'Koordinasi dengan Guru Matematika kelas VIII-B terkait skema remedial bertahap.', tindakLanjut: 'Guru mapel memberikan paket latihan pengganti dengan tenggat Jumat depan.', status: 'Selesai' },
+      { id: 'gwkl1', tanggal: days[7], menteeId: 'm1', mitra: 'Guru BK', pokokBahasan: 'Pemetaan kondisi keluarga peserta didik yang tinggal bersama nenek serta riwayat kesehatan maag.', tindakLanjut: 'Pendampingan berkala bersama Wali Kelas dan Guru BK.', status: 'Proses' },
+      { id: 'gwkl2', tanggal: days[6], menteeId: 'm2', mitra: 'Guru Mata Pelajaran', pokokBahasan: 'Koordinasi dengan Guru Matematika kelas VIII-B mengenai skema remedial bertahap.', tindakLanjut: 'Guru mata pelajaran memberikan paket latihan pengganti dengan batas waktu Jumat pekan depan.', status: 'Selesai' },
     ];
 
     return {
@@ -187,7 +187,7 @@ TW.DB = (() => {
     };
   }
 
-  /* --------------------------- LOAD / SAVE --------------------------- */
+  /* --------------------------- MUAT / SIMPAN --------------------------- */
   function sanitize(raw) {
     const out = {};
     TABLES.forEach((t) => {
@@ -259,7 +259,6 @@ TW.DB = (() => {
       const savedCfg = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
       settings = { ...DEFAULT_SETTINGS, ...savedCfg };
       if (!settings.username) settings.username = DEFAULT_SETTINGS.username;
-      // Jika GAS_WEB_APP_URL di js/config.js diperbarui oleh admin, sinkronkan ke settings lokal
       if (C.GAS_WEB_APP_URL && savedCfg._configApiUrl !== C.GAS_WEB_APP_URL) {
         settings.apiUrl = C.GAS_WEB_APP_URL;
         settings._configApiUrl = C.GAS_WEB_APP_URL;
@@ -286,12 +285,11 @@ TW.DB = (() => {
         db = sanitize(JSON.parse(txt));
       } else {
         db = buildSeed();
-        // Jika apiUrl cloud aktif, jangan menulis seed contoh ke localStorage sebelum login admin
         if (!settings.apiUrl) save({ sync: false });
       }
     } catch (err) {
-      console.error('Data rusak, memakai seed baru. Salinan lama disimpan di teraswali_db_corrupt.', err);
-      try { localStorage.setItem(KEY + '_corrupt', localStorage.getItem(KEY) || ''); } catch (_) { /* abaikan */ }
+      console.error('Data lokal rusak; memulihkan dengan struktur data awal.', err);
+      try { localStorage.setItem(KEY + '_corrupt', localStorage.getItem(KEY) || ''); } catch (_) {}
       db = buildSeed();
       if (!settings.apiUrl) save({ sync: false });
     }
@@ -317,7 +315,7 @@ TW.DB = (() => {
     if (!url || !settings?.autoSync || typeof fetch !== 'function') return;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
-      syncToGoogleSheets(url).catch((e) => console.warn('[TerasWali] Auto-sync gagal:', e));
+      syncToGoogleSheets(url).catch((e) => console.warn('[TerasWali] Sinkronisasi otomatis tertunda:', e.message));
     }, 650);
   }
 
@@ -328,7 +326,7 @@ TW.DB = (() => {
       return true;
     } catch (err) {
       console.error(err);
-      TW.UI?.toast?.('Gagal menyimpan: penyimpanan browser penuh atau diblokir.', 'error');
+      TW.UI?.toast?.('Penyimpanan gagal: kapasitas penyimpanan peramban penuh atau dibatasi.', 'error');
       return false;
     }
   }
@@ -339,19 +337,93 @@ TW.DB = (() => {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch (_) {
-      throw new Error('Penyimpanan penuh. Gunakan ukuran foto/logo yang lebih ringkas.');
+      throw new Error('Kapasitas penyimpanan peramban penuh. Gunakan ukuran foto atau logo yang lebih ringkas.');
     }
     const touchedPublicMeta = Object.keys(patch || {}).some((k) => PUBLIC_META_KEYS.includes(k));
     if (sync && touchedPublicMeta) scheduleAutoSync();
     return getSettings();
   }
 
-  /* ----------------------------- AUTH HELPERS ----------------------------- */
-  function verifyAdminLogin(username, secret) {
+  /* ----------------------------- AUTENTIKASI ----------------------------- */
+  function getAdminSessionToken() {
+    return String(TW.Auth?.getSession?.()?.adminToken || '').trim();
+  }
+
+  function verifyLocalAdminLogin(username, secret) {
     const cleanUser = String(username || '').trim().toLowerCase();
-    const expectedUser = String(settings?.username || DEFAULT_SETTINGS.username).trim().toLowerCase();
-    const expectedPin = String(settings?.pin || DEFAULT_SETTINGS.pin);
+    const expectedUser = String(settings?.username || OFFLINE_FALLBACK.user).trim().toLowerCase();
+    const expectedPin = String(settings?.pin || OFFLINE_FALLBACK.pass);
     return cleanUser.length > 0 && cleanUser === expectedUser && String(secret || '') === expectedPin;
+  }
+
+  async function authenticateAdmin(username, password) {
+    const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
+    if (url) {
+      const json = await postGAS(url, {
+        app: C.APP_NAME || 'TerasWali',
+        action: 'adminAuth',
+        username,
+        password,
+      });
+      if (json.username) saveSettings({ username: json.username }, { sync: false });
+      return {
+        ok: true,
+        mode: 'remote',
+        username: json.username || username,
+        adminToken: json.sessionToken,
+        isDefaultPassword: !!json.isDefaultPassword,
+      };
+    }
+    if (!verifyLocalAdminLogin(username, password)) {
+      throw new Error('Nama pengguna atau kata sandi tidak sesuai.');
+    }
+    return { ok: true, mode: 'local', username: settings.username, adminToken: '', isDefaultPassword: false };
+  }
+
+  async function updateAdminCredentials({ currentPassword, newUsername, newPassword }) {
+    const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
+    const cleanUser = String(newUsername || settings?.username || OFFLINE_FALLBACK.user).trim();
+    if (!/^[a-zA-Z0-9._-]{3,32}$/.test(cleanUser)) {
+      throw new Error('Nama pengguna harus terdiri atas 3–32 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).');
+    }
+    if (newPassword && (newPassword.length < 4 || newPassword.length > 32)) {
+      throw new Error('Kata sandi baru harus terdiri atas 4–32 karakter.');
+    }
+
+    if (url) {
+      const sessionToken = getAdminSessionToken();
+      const json = await postGAS(url, {
+        app: C.APP_NAME || 'TerasWali',
+        action: 'adminUpdateAuth',
+        sessionToken,
+        token: getSyncToken(),
+        currentPassword,
+        newUsername: cleanUser,
+        newPassword: newPassword || '',
+      });
+      saveSettings({ username: json.username || cleanUser }, { sync: false });
+      return { ok: true, mode: 'remote', username: json.username || cleanUser };
+    }
+
+    if (currentPassword !== (settings?.pin || OFFLINE_FALLBACK.pass)) {
+      throw new Error('Kata sandi saat ini tidak sesuai.');
+    }
+    const patch = { username: cleanUser };
+    if (newPassword) patch.pin = newPassword;
+    saveSettings(patch, { sync: false });
+    return { ok: true, mode: 'local', username: cleanUser };
+  }
+
+  function logoutAdminSession() {
+    const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
+    const sessionToken = getAdminSessionToken();
+    if (url && sessionToken && typeof fetch === 'function') {
+      postGAS(url, {
+        app: C.APP_NAME || 'TerasWali',
+        action: 'adminLogout',
+        sessionToken,
+      }).catch(() => {});
+    }
   }
 
   function verifyLocalStudentLogin(identifier, secret) {
@@ -369,7 +441,7 @@ TW.DB = (() => {
     }) || null;
   }
 
-  /* ----------------------------- QUERIES ----------------------------- */
+  /* ----------------------------- KUERI DATA ----------------------------- */
   const all = (table) => (db[table] ? db[table].slice() : []);
   const byId = (table, id) => (db[table] || []).find((r) => r.id === id) || null;
   const student = (id) => db.students.find((s) => s.id === id) || null;
@@ -380,35 +452,35 @@ TW.DB = (() => {
   const activeMentees = () => db.gwProfiles.filter((m) => m.status === 'Aktif').sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
   const byMentee = (table, menteeId) => (db[table] || []).filter((r) => r.menteeId === menteeId);
 
-  /* ----------------------------- MUTATIONS --------------------------- */
+  /* ----------------------------- MUTASI DATA --------------------------- */
   function validate(table, rec) {
     const enums = ENUMS[table] || {};
     Object.entries(enums).forEach(([field, allowed]) => {
-      if (!allowed.includes(rec[field])) throw new Error(`Nilai "${rec[field]}" tidak valid untuk ${table}.${field}`);
+      if (!allowed.includes(rec[field])) throw new Error(`Nilai "${rec[field]}" tidak valid untuk ${table}.${field}.`);
     });
     if (SCHEMA[table].includes('tanggal') && !/^\d{4}-\d{2}-\d{2}$/.test(rec.tanggal || '')) {
-      throw new Error('Tanggal tidak valid.');
+      throw new Error('Format tanggal tidak valid.');
     }
   }
 
   function assertStudentRef(studentId, { allowNull = false, allowInactive = false } = {}) {
     if (studentId == null) {
       if (allowNull) return;
-      throw new Error('Siswa wajib dipilih.');
+      throw new Error('Peserta didik wajib dipilih.');
     }
     const s = student(studentId);
-    if (!s) throw new Error('Siswa tidak ditemukan (referensi tidak valid).');
+    if (!s) throw new Error('Data peserta didik tidak ditemukan.');
     if (!allowInactive && s.status !== 'Aktif') {
-      throw new Error(`${s.nama} berstatus Pindah dan tidak bisa dipilih untuk catatan baru.`);
+      throw new Error(`${s.nama} berstatus Pindah sehingga tidak dapat dipilih untuk pencatatan baru.`);
     }
   }
 
   function assertMenteeRef(menteeId, { allowInactive = false } = {}) {
-    if (!menteeId) throw new Error('Murid dampingan wajib dipilih.');
+    if (!menteeId) throw new Error('Peserta didik binaan wajib dipilih.');
     const m = mentee(menteeId);
-    if (!m) throw new Error('Data murid dampingan tidak ditemukan.');
+    if (!m) throw new Error('Data peserta didik binaan tidak ditemukan.');
     if (!allowInactive && m.status !== 'Aktif') {
-      throw new Error(`${m.nama} sudah berstatus Selesai dan tidak bisa dipilih untuk catatan baru.`);
+      throw new Error(`${m.nama} berstatus Selesai sehingga tidak dapat dipilih untuk pencatatan baru.`);
     }
   }
 
@@ -426,7 +498,7 @@ TW.DB = (() => {
       rec.isAnonim = !!rec.isAnonim;
       if (rec.isAnonim) rec.studentId = null;
       assertStudentRef(rec.studentId ?? null, { allowNull: rec.isAnonim });
-      if (!rec.isAnonim && rec.studentId == null) throw new Error('Siswa wajib dipilih.');
+      if (!rec.isAnonim && rec.studentId == null) throw new Error('Peserta didik wajib dipilih.');
       rec.catatanSolusi = rec.catatanSolusi || '';
       rec.status = rec.status || 'Baru';
     } else if (SCHEMA[table].includes('studentId')) {
@@ -448,7 +520,6 @@ TW.DB = (() => {
     const clean = pick(table, patch);
     delete clean.id;
 
-    // Izinkan koreksi siswa / murid dampingan apabila guru salah pilih nama saat input
     if ('studentId' in clean && clean.studentId !== rec.studentId) {
       if (table === 'curhatInbox') delete clean.studentId;
       else assertStudentRef(clean.studentId, { allowInactive: true });
@@ -464,10 +535,9 @@ TW.DB = (() => {
     return rec;
   }
 
-  /** Hapus aman untuk seluruh tabel transaksi (mencatat deletedIds agar sinkronisasi cloud ikut menghapus). */
   function remove(table, id) {
     if (table === 'students' || table === 'gwProfiles') {
-      throw new Error('Tabel induk menggunakan perubahan status (Soft Delete), bukan hapus permanen.');
+      throw new Error('Tabel induk menggunakan perubahan status, bukan penghapusan permanen.');
     }
     const list = db[table];
     if (!Array.isArray(list)) return false;
@@ -481,20 +551,20 @@ TW.DB = (() => {
 
   const removeProgram = (id) => remove('gwPrograms', id);
 
-  /* ---- CRUD Manual Murid Dampingan Guru Wali (gwProfiles) ---- */
+  /* ---- CRUD Peserta Didik Binaan Guru Wali ---- */
   function cleanMentee(data, ignoreId = null) {
     const nisn = String(data.nisn || '').replace(/\D/g, '');
     const nama = String(data.nama || '').trim().replace(/\s+/g, ' ');
     const kelas = String(data.kelas || settings?.kelas || '').trim();
     const waOrtu = U.normalizeWA(data.waOrtu);
-    if (nama.length < 3) throw new Error('Nama murid dampingan minimal 3 karakter.');
-    if (!kelas) throw new Error('Kelas murid dampingan wajib diisi (mis. VII-A, VIII-B).');
-    if (nisn && !/^\d{10}$/.test(nisn)) throw new Error('Jika diisi, NISN harus tepat 10 digit angka.');
+    if (nama.length < 3) throw new Error('Nama peserta didik binaan minimal terdiri atas 3 karakter.');
+    if (!kelas) throw new Error('Kelas peserta didik binaan wajib diisi.');
+    if (nisn && !/^\d{10}$/.test(nisn)) throw new Error('Apabila diisi, NISN wajib berjumlah 10 digit angka.');
     if (nisn && db.gwProfiles.some((m) => m.nisn === nisn && m.id !== ignoreId)) {
-      throw new Error('NISN tersebut sudah terdaftar pada daftar murid dampingan Anda.');
+      throw new Error('NISN tersebut sudah tercatat pada daftar peserta didik binaan.');
     }
-    if (!['L', 'P'].includes(data.gender)) throw new Error('Pilih jenis kelamin (L / P).');
-    if (waOrtu && !U.isValidWA(waOrtu)) throw new Error('Nomor WA orang tua tidak valid (contoh: 0812 3456 7890).');
+    if (!['L', 'P'].includes(data.gender)) throw new Error('Jenis kelamin wajib dipilih.');
+    if (waOrtu && !U.isValidWA(waOrtu)) throw new Error('Format nomor WhatsApp orang tua tidak valid (contoh: 081234567890).');
     return {
       nisn,
       nama,
@@ -519,7 +589,7 @@ TW.DB = (() => {
 
   function updateMentee(id, data) {
     const m = mentee(id);
-    if (!m) throw new Error('Murid dampingan tidak ditemukan.');
+    if (!m) throw new Error('Data peserta didik binaan tidak ditemukan.');
     const next = { ...m, ...cleanMentee(data, id) };
     validate('gwProfiles', next);
     Object.assign(m, next);
@@ -530,13 +600,13 @@ TW.DB = (() => {
   function setMenteeStatus(id, status) {
     if (!ENUMS.gwProfiles.status.includes(status)) throw new Error('Status tidak valid.');
     const m = mentee(id);
-    if (!m) throw new Error('Murid dampingan tidak ditemukan.');
+    if (!m) throw new Error('Data peserta didik binaan tidak ditemukan.');
     m.status = status;
     save();
     return m;
   }
 
-  /* ---- Presensi: UPSERT (tanggal + studentId) ---- */
+  /* ---- Presensi Harian ---- */
   function upsertAttendance(tanggal, studentId, status) {
     assertStudentRef(studentId);
     const rec = { tanggal, studentId, status };
@@ -557,7 +627,7 @@ TW.DB = (() => {
     return res;
   }
 
-  /* ---- Siswa Kelas (CRUD Biodata + Kode Akses Opsional + Batch Import) ---- */
+  /* ---- Data Induk Peserta Didik ---- */
   function cleanStudent(data, ignoreId = null) {
     const nisn = String(data.nisn || '').replace(/\D/g, '');
     const nama = String(data.nama || '').trim().replace(/\s+/g, ' ');
@@ -566,14 +636,14 @@ TW.DB = (() => {
     const tanggalLahir = rawTgl ? U.normalizeDateStr(rawTgl) : '';
     const waOrtu = U.normalizeWA(data.waOrtu);
     const kodeAkses = String(data.kodeAkses ?? '').trim();
-    if (!/^\d{10}$/.test(nisn)) throw new Error('NISN harus tepat 10 digit angka.');
-    if (db.students.some((s) => s.nisn === nisn && s.id !== ignoreId)) throw new Error('NISN sudah terdaftar pada siswa lain.');
-    if (nama.length < 3) throw new Error('Nama siswa minimal 3 karakter.');
-    if (!['L', 'P'].includes(data.gender)) throw new Error('Pilih jenis kelamin (L / P).');
+    if (!/^\d{10}$/.test(nisn)) throw new Error('NISN wajib berjumlah tepat 10 digit angka.');
+    if (db.students.some((s) => s.nisn === nisn && s.id !== ignoreId)) throw new Error('NISN tersebut telah terdaftar pada peserta didik lain.');
+    if (nama.length < 3) throw new Error('Nama peserta didik minimal terdiri atas 3 karakter.');
+    if (!['L', 'P'].includes(data.gender)) throw new Error('Jenis kelamin wajib dipilih.');
     if (rawTgl && !tanggalLahir) throw new Error('Format tanggal lahir tidak valid.');
-    if (waOrtu && !U.isValidWA(waOrtu)) throw new Error('Nomor WA orang tua tidak valid (contoh: 0812 3456 7890).');
+    if (waOrtu && !U.isValidWA(waOrtu)) throw new Error('Format nomor WhatsApp orang tua tidak valid (contoh: 081234567890).');
     if (kodeAkses && (kodeAkses.length < 4 || kodeAkses.length > 16)) {
-      throw new Error('Kode akses khusus siswa harus 4–16 karakter (kosongkan untuk memakai 4 digit terakhir NISN).');
+      throw new Error('Kode akses portal siswa harus terdiri atas 4–16 karakter (kosongkan untuk memakai 4 digit terakhir NISN).');
     }
     return {
       nisn,
@@ -597,7 +667,7 @@ TW.DB = (() => {
 
   function updateStudent(id, data) {
     const s = student(id);
-    if (!s) throw new Error('Siswa tidak ditemukan.');
+    if (!s) throw new Error('Data peserta didik tidak ditemukan.');
     Object.assign(s, cleanStudent({ ...s, ...data }, id));
     save();
     return s;
@@ -627,16 +697,16 @@ TW.DB = (() => {
   function setStudentStatus(id, status) {
     if (!ENUMS.students.status.includes(status)) throw new Error('Status tidak valid.');
     const s = student(id);
-    if (!s) throw new Error('Siswa tidak ditemukan.');
+    if (!s) throw new Error('Data peserta didik tidak ditemukan.');
     s.status = status;
     save();
     return s;
   }
 
-  /* ----------------------- BACKUP / RESTORE / RESET ------------------ */
+  /* ----------------------- CADANGAN & PEMULIHAN ------------------ */
   const exportJSON = () => JSON.stringify({
     app: 'TerasWali',
-    version: 2.2,
+    version: 2.3,
     exportedAt: new Date().toISOString(),
     meta: extractPublicMeta(),
     data: db,
@@ -645,7 +715,7 @@ TW.DB = (() => {
   function importJSON(text) {
     const parsed = JSON.parse(text);
     const data = sanitize(parsed.data || parsed);
-    if (!data.students.length) throw new Error('Berkas tidak berisi data siswa.');
+    if (!data.students.length) throw new Error('Berkas cadangan tidak memuat data peserta didik.');
     db = data;
     if (parsed.meta && typeof parsed.meta === 'object') applyPublicMeta(parsed.meta);
     clearDeletedQueue();
@@ -658,7 +728,7 @@ TW.DB = (() => {
     save();
   }
 
-  /* -------------------- SINKRONISASI GOOGLE SHEETS (AMAN & MERGE) ------------------- */
+  /* -------------------- SINKRONISASI SERVER GOOGLE SHEETS ------------------- */
   function extractPublicMeta() {
     const meta = {};
     PUBLIC_META_KEYS.forEach((k) => { meta[k] = settings?.[k] ?? ''; });
@@ -701,7 +771,9 @@ TW.DB = (() => {
       sheets,
     };
     const tok = getSyncToken();
+    const sTok = getAdminSessionToken();
     if (tok) payload.token = tok;
+    if (sTok) payload.sessionToken = sTok;
     return payload;
   }
 
@@ -731,10 +803,10 @@ TW.DB = (() => {
   function friendlyNetworkError(err, url) {
     const msg = String(err?.message || err || '');
     if (String(url || '').includes('/dev')) {
-      return new Error('URL memakai akhiran "/dev" (khusus uji coba pemilik). Ganti dengan URL deployment resmi berakhiran "/exec".');
+      return new Error('Alamat URL menggunakan akhiran "/dev". Gunakan alamat deployment resmi berakhiran "/exec".');
     }
     if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
-      return new Error('Koneksi ke Google Apps Script terblokir (CORS/Jaringan). Pastikan: (1) Deployment Apps Script disetel "Who has access: Anyone / Siapa saja", (2) Perizinan script sudah disetujui, (3) URL berakhiran "/exec".');
+      return new Error('Koneksi ke Google Apps Script gagal. Pastikan akses deployment Web App ditetapkan ke "Anyone" (Siapa saja), perizinan skrip telah disetujui, dan alamat URL berakhiran "/exec".');
     }
     return err instanceof Error ? err : new Error(msg);
   }
@@ -751,20 +823,26 @@ TW.DB = (() => {
     } catch (err) {
       throw friendlyNetworkError(err, url);
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status} saat menghubungi Google Apps Script.`);
+    if (!res.ok) throw new Error(`Server mengembalikan kode status HTTP ${res.status}.`);
     let json;
     try {
       json = await res.json();
     } catch (_) {
-      throw new Error('Respons Apps Script bukan JSON valid. Pastikan kode Code.gs v2.2 sudah di-Deploy ulang sebagai "New deployment" dengan akses "Anyone".');
+      throw new Error('Respons server tidak berformat JSON. Pastikan kode apps-script/Code.gs terbaru telah di-deploy dengan akses "Anyone".');
     }
-    if (json.ok === false) throw new Error(json.error || 'Permintaan ditolak oleh Apps Script.');
+    if (json.ok === false) {
+      const errText = String(json.error || 'Permintaan ditolak oleh server.');
+      if (/Aksi tidak dikenali|Permintaan tidak dikenali/i.test(errText)) {
+        throw new Error('Layanan Apps Script masih menggunakan versi lama. Salin ulang apps-script/Code.gs terbaru dan lakukan Deploy ulang.');
+      }
+      throw new Error(errText);
+    }
     return json;
   }
 
   async function testConnection(url = settings?.apiUrl || C.GAS_WEB_APP_URL, tokenOverride = null) {
-    if (!url) throw new Error('Masukkan URL Web App Apps Script terlebih dahulu.');
-    if (url.includes('/dev')) throw new Error('Gunakan URL Web App berakhiran "/exec", bukan "/dev".');
+    if (!url) throw new Error('Masukkan alamat Web App Google Apps Script terlebih dahulu.');
+    if (url.includes('/dev')) throw new Error('Gunakan alamat Web App berakhiran "/exec", bukan "/dev".');
     const sep = url.includes('?') ? '&' : '?';
     let getRes;
     try {
@@ -772,24 +850,23 @@ TW.DB = (() => {
     } catch (err) {
       throw friendlyNetworkError(err, url);
     }
-    if (!getRes.ok) throw new Error(`HTTP ${getRes.status} saat menghubungi URL Web App.`);
+    if (!getRes.ok) throw new Error(`Server mengembalikan kode status HTTP ${getRes.status}.`);
     let getJson;
     try {
       getJson = await getRes.json();
     } catch (_) {
-      throw new Error('Server mengembalikan halaman HTML/login, bukan JSON. Pastikan akses Web App disetel ke "Anyone (Siapa saja)".');
+      throw new Error('Server mengembalikan halaman login HTML, bukan JSON. Pastikan akses Web App disetel ke "Anyone".');
     }
     if (!getJson || getJson.app !== 'TerasWali') {
-      throw new Error('Endpoint bukan TerasWali atau masih menjalankan Code.gs versi lama. Lakukan Deploy → New deployment di Apps Script.');
+      throw new Error('Titik akhir tidak sesuai atau masih memakai skrip versi lama. Lakukan Deploy ulang pada Apps Script.');
     }
-    // Uji POST + token sinkronisasi
     const postJson = await postGAS(url, { app: C.APP_NAME || 'TerasWali', action: 'ping' });
     const tok = tokenOverride !== null ? tokenOverride : getSyncToken();
-    const syncCheck = await fetch(`${url}${sep}action=syncDown${tok ? `&token=${encodeURIComponent(tok)}` : ''}`, {
-      method: 'GET', redirect: 'follow', cache: 'no-store',
-    }).then((r) => r.json());
-    if (syncCheck.ok === false) throw new Error(syncCheck.error || 'Token sinkronisasi tidak cocok.');
-    return { ok: true, version: postJson.version || getJson.version || '2.2', hasToken: !!getJson.hasToken };
+    const sTok = getAdminSessionToken();
+    const qs = `${sep}action=syncDown${sTok ? `&sessionToken=${encodeURIComponent(sTok)}` : ''}${tok ? `&token=${encodeURIComponent(tok)}` : ''}`;
+    const syncCheck = await fetch(`${url}${qs}`, { method: 'GET', redirect: 'follow', cache: 'no-store' }).then((r) => r.json());
+    if (syncCheck.ok === false) throw new Error(syncCheck.error || 'Otorisasi server gagal.');
+    return { ok: true, version: postJson.version || getJson.version || '2.3', hasToken: !!getJson.hasToken };
   }
 
   async function syncToGoogleSheets(url = settings?.apiUrl || C.GAS_WEB_APP_URL, tokenOverride = null) {
@@ -803,7 +880,6 @@ TW.DB = (() => {
     }
     const json = await postGAS(url, payload);
     clearDeletedQueue();
-    // Bila server mengembalikan hasil merge curhat baru dari siswa, perbarui curhatInbox lokal
     if (json.mergedCurhat && Array.isArray(json.mergedCurhat.rows)) {
       db.curhatInbox = convertTabRows('curhatInbox', json.mergedCurhat);
       save({ sync: false });
@@ -816,21 +892,22 @@ TW.DB = (() => {
     if (!url) return { ok: false, reason: 'NO_URL' };
     const sep = url.includes('?') ? '&' : '?';
     const tok = tokenOverride !== null ? tokenOverride : getSyncToken();
-    const target = `${url}${sep}action=syncDown${tok ? `&token=${encodeURIComponent(tok)}` : ''}`;
+    const sTok = getAdminSessionToken();
+    const target = `${url}${sep}action=syncDown${sTok ? `&sessionToken=${encodeURIComponent(sTok)}` : ''}${tok ? `&token=${encodeURIComponent(tok)}` : ''}`;
     let res;
     try {
       res = await fetch(target, { method: 'GET', redirect: 'follow', cache: 'no-store' });
     } catch (err) {
       throw friendlyNetworkError(err, url);
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status} saat menarik data dari Google Sheets.`);
+    if (!res.ok) throw new Error(`Server mengembalikan kode status HTTP ${res.status}.`);
     let json;
     try {
       json = await res.json();
     } catch (_) {
-      throw new Error('Respons server bukan JSON. Pastikan akses Web App disetel "Anyone" dan gunakan URL "/exec".');
+      throw new Error('Respons server bukan JSON. Pastikan akses Web App disetel ke "Anyone" dan URL berakhiran "/exec".');
     }
-    if (json.ok === false) throw new Error(json.error || 'Gagal menarik data dari Google Sheets.');
+    if (json.ok === false) throw new Error(json.error || 'Pengambilan data dari server gagal.');
     if (json.meta) applyPublicMeta(json.meta);
     const converted = fromSheetsPayload(json.sheets);
     if (!converted.students.length) {
@@ -842,7 +919,6 @@ TW.DB = (() => {
     return { ok: true, updated: true, count: db.students.length };
   }
 
-  /** Tarik hanya identitas publik sekolah & tema untuk layar login (tanpa mengunduh data siswa/curhat). */
   async function syncPublicMeta(url = settings?.apiUrl || C.GAS_WEB_APP_URL) {
     if (!url) return { ok: false, reason: 'NO_URL' };
     const sep = url.includes('?') ? '&' : '?';
@@ -856,7 +932,6 @@ TW.DB = (() => {
     return { ok: false };
   }
 
-  /** Login siswa terisolasi: via server Apps Script bila URL aktif, atau lokal bila mode perangkat tunggal. */
   async function authenticateStudent(identifier, secret) {
     const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
     if (url) {
@@ -870,16 +945,18 @@ TW.DB = (() => {
       return {
         ok: true,
         mode: 'remote',
+        studentToken: json.studentToken || '',
         student: json.student,
         attendance: Array.isArray(json.attendance) ? json.attendance : [],
         curhat: Array.isArray(json.curhat) ? json.curhat : [],
       };
     }
     const s = verifyLocalStudentLogin(identifier, secret);
-    if (!s) throw new Error('Username siswa atau kode akses belum sesuai.');
+    if (!s) throw new Error('Identitas peserta didik atau kode akses tidak sesuai.');
     return {
       ok: true,
       mode: 'local',
+      studentToken: '',
       student: {
         id: s.id, nisn: s.nisn, nama: s.nama, gender: s.gender,
         tempatLahir: s.tempatLahir, tanggalLahir: s.tanggalLahir, status: s.status,
@@ -889,8 +966,23 @@ TW.DB = (() => {
     };
   }
 
-  /** Kirim curhat siswa: langsung append 1 baris ke server bila mode remote, atau insert lokal bila offline. */
-  async function submitStudentCurhat({ studentId, isAnonim, topik, pesan }) {
+  async function refreshStudentPortal(studentToken) {
+    const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
+    if (!url) return null;
+    const json = await postGAS(url, {
+      app: C.APP_NAME || 'TerasWali',
+      action: 'studentRefresh',
+      studentToken,
+    });
+    if (json.meta) applyPublicMeta(json.meta);
+    return {
+      student: json.student,
+      attendance: Array.isArray(json.attendance) ? json.attendance : [],
+      curhat: Array.isArray(json.curhat) ? json.curhat : [],
+    };
+  }
+
+  async function submitStudentCurhat({ studentId, studentToken = '', isAnonim, topik, pesan }) {
     const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
     const record = {
       id: U.uid('cur'),
@@ -906,6 +998,7 @@ TW.DB = (() => {
       await postGAS(url, {
         app: C.APP_NAME || 'TerasWali',
         action: 'submitCurhat',
+        studentToken: isAnonim ? '' : studentToken,
         record,
       });
       return record;
@@ -915,7 +1008,9 @@ TW.DB = (() => {
 
   return {
     SCHEMA, TABLES, ENUMS, load, save, getSettings, saveSettings,
-    verifyAdminLogin, verifyLocalStudentLogin, authenticateStudent, submitStudentCurhat, syncPublicMeta, testConnection,
+    authenticateAdmin, updateAdminCredentials, logoutAdminSession, verifyLocalAdminLogin,
+    verifyLocalStudentLogin, authenticateStudent, refreshStudentPortal, submitStudentCurhat,
+    syncPublicMeta, testConnection,
     all, byId, student, activeStudents, byStudent,
     mentee, activeMentees, byMentee, addMentee, updateMentee, setMenteeStatus,
     insert, update, remove, removeProgram, upsertAttendance, saveAttendanceBatch,
