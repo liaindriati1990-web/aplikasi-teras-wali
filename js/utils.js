@@ -1,0 +1,199 @@
+/* TerasWali — Utils: fungsi bantu murni (tanggal, teks, CSV/Excel parser, kompresi logo) */
+window.TW = window.TW || {};
+
+TW.Utils = (() => {
+  const esc = (s) =>
+    String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const today = () => toISO(new Date());
+  const parseISO = (s) => {
+    const [y, m, d] = String(s).split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  };
+  const thisMonth = () => today().slice(0, 7);
+
+  const fmtDate = (s, withDay = false) => {
+    if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return '-';
+    return parseISO(s).toLocaleDateString('id-ID', {
+      weekday: withDay ? 'long' : undefined,
+      day: 'numeric',
+      month: withDay ? 'long' : 'short',
+      year: 'numeric',
+    });
+  };
+
+  const fmtLongDate = (s) => {
+    if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+    return parseISO(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+
+  const fmtTTL = (tempat, tgl) => {
+    const tp = String(tempat || '').trim();
+    const dt = fmtLongDate(tgl);
+    if (tp && dt) return `${tp}, ${dt}`;
+    return tp || dt || '-';
+  };
+
+  const calcAge = (tgl) => {
+    if (!tgl || !/^\d{4}-\d{2}-\d{2}$/.test(tgl)) return null;
+    const b = parseISO(tgl);
+    const now = new Date();
+    let age = now.getFullYear() - b.getFullYear();
+    const m = now.getMonth() - b.getMonth();
+    if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age--;
+    return age >= 0 && age < 100 ? age : null;
+  };
+
+  /** Normalisasi tanggal dari input CSV/Excel (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY) → YYYY-MM-DD. */
+  const normalizeDateStr = (raw) => {
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    let y, m, d;
+    let match = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+    if (match) {
+      [, y, m, d] = match;
+    } else {
+      match = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+      if (match) [, d, m, y] = match;
+    }
+    if (!y) return null;
+    const yn = Number(y), mn = Number(m), dn = Number(d);
+    if (mn < 1 || mn > 12 || dn < 1 || dn > 31 || yn < 1980 || yn > 2100) return null;
+    const check = new Date(yn, mn - 1, dn);
+    if (check.getFullYear() !== yn || check.getMonth() !== mn - 1 || check.getDate() !== dn) return null;
+    return `${yn}-${pad(mn)}-${pad(dn)}`;
+  };
+
+  const fmtMonth = (ym) =>
+    parseISO(ym + '-01').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+
+  const uid = (prefix = 'id') =>
+    `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+  /** Hapus spasi/tanda baca; awalan 08 → 628 (juga 0xx, +62, 62 0xx). */
+  const normalizeWA = (raw) => {
+    let d = String(raw ?? '').replace(/\D/g, '');
+    if (d.startsWith('08')) d = '628' + d.slice(2);
+    else if (d.startsWith('620')) d = '62' + d.slice(3);
+    else if (d.startsWith('0')) d = '62' + d.slice(1);
+    else if (d.startsWith('8')) d = '62' + d;
+    return d;
+  };
+  const isValidWA = (n) => /^628\d{7,12}$/.test(n);
+
+  const lastWeekdays = (n) => {
+    const out = [];
+    const d = new Date();
+    while (out.length < n) {
+      const day = d.getDay();
+      if (day !== 0 && day !== 6) out.unshift(toISO(d));
+      d.setDate(d.getDate() - 1);
+    }
+    return out;
+  };
+
+  const sortDesc = (arr, key = 'tanggal') =>
+    [...arr].sort((a, b) => String(b[key]).localeCompare(String(a[key])));
+
+  const initials = (name) =>
+    String(name || '?')
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase();
+
+  const download = (filename, text, type = 'application/json') => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  /** Parser pintar CSV / TSV (mendukung koma, titik-koma Excel Indonesia, dan Tab copy-paste spreadsheet). */
+  function parseDelimited(rawText) {
+    const text = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    if (!text) return [];
+    const firstLine = text.split('\n')[0] || '';
+    const counts = {
+      '\t': (firstLine.match(/\t/g) || []).length,
+      ';': (firstLine.match(/;/g) || []).length,
+      ',': (firstLine.match(/,/g) || []).length,
+    };
+    const delim = counts['\t'] > 0 ? '\t' : counts[';'] >= counts[','] && counts[';'] > 0 ? ';' : ',';
+
+    const rows = [];
+    let row = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cur += ch;
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === delim) {
+        row.push(cur.trim());
+        cur = '';
+      } else if (ch === '\n') {
+        row.push(cur.trim());
+        if (row.some((c) => c !== '')) rows.push(row);
+        row = [];
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    row.push(cur.trim());
+    if (row.some((c) => c !== '')) rows.push(row);
+    return rows;
+  }
+
+  /** Kompres & perkecil logo yang diunggah (maks 240x240px PNG) agar ringan disimpan di localStorage. */
+  function compressImageFile(file, maxDim = 240) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type.startsWith('image/')) {
+        return reject(new Error('Pilih berkas gambar (PNG, JPG, WebP, atau SVG).'));
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        return reject(new Error('Ukuran berkas gambar maksimal 8 MB.'));
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Gagal membaca berkas gambar.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Format gambar tidak dapat dimuat.'));
+        img.onload = () => {
+          let w = img.naturalWidth || maxDim;
+          let h = img.naturalHeight || maxDim;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          const ctx = canvas.getContext('2d');
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/png'));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  return {
+    esc, toISO, today, parseISO, thisMonth, fmtDate, fmtLongDate, fmtTTL, calcAge,
+    normalizeDateStr, fmtMonth, uid, normalizeWA, isValidWA, lastWeekdays, sortDesc,
+    initials, download, parseDelimited, compressImageFile,
+  };
+})();
