@@ -1,4 +1,4 @@
-/* TerasWali — Engine: kalkulasi turunan, filter periode zona kehadiran, status tindak lanjut, & tren harian */
+/* TerasWali — Engine: kalkulasi turunan, indikator status kehadiran, & rekapitulasi tren */
 window.TW = window.TW || {};
 
 TW.Engine = (() => {
@@ -13,13 +13,13 @@ TW.Engine = (() => {
       border: 'border-l-emerald-500',
     },
     yellow: {
-      key: 'yellow', name: 'Perhatian', hint: 'Perlu Ngobrol Santai',
+      key: 'yellow', name: 'Perhatian', hint: 'Perlu Pembinaan Awal',
       dotCls: 'dot-yellow',
       badge: 'bg-amber-50 text-amber-800 ring-amber-600/25',
       border: 'border-l-amber-500',
     },
     red: {
-      key: 'red', name: 'Tindak Lanjut', hint: 'Wajib Hubungi Ortu',
+      key: 'red', name: 'Tindak Lanjut', hint: 'Perlu Konfirmasi Orang Tua',
       dotCls: 'dot-red',
       badge: 'bg-red-50 text-red-800 ring-red-600/25',
       border: 'border-l-red-500',
@@ -33,7 +33,7 @@ TW.Engine = (() => {
 
   const lightBadge = (alpa, { showHint = false } = {}) => {
     const l = lightFor(alpa);
-    return `<span class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${l.badge}"><span class="status-dot ${l.dotCls}"></span>${l.name}${showHint ? `<span class="font-normal opacity-80">· ${l.hint}</span>` : ''}</span>`;
+    return `<span class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${l.badge}"><span class="status-dot ${l.dotCls}"></span>${l.name}${showHint ? `<span class="font-normal opacity-85">· ${l.hint}</span>` : ''}</span>`;
   };
 
   function dateCutoff30d() {
@@ -46,7 +46,6 @@ TW.Engine = (() => {
     if (!period || period === 'all') return true;
     if (period === 'month') return String(tanggal || '').startsWith(thisMonth());
     if (period === '30d') return String(tanggal || '') >= dateCutoff30d();
-    // Format eksplisit 'YYYY-MM'
     return String(tanggal || '').startsWith(period);
   }
 
@@ -67,35 +66,29 @@ TW.Engine = (() => {
     return summaryFromRecords(DB.byStudent('attendance', studentId), period);
   }
 
-  /** Label nama dari FK studentId (Kewalikelasan). */
   function nameHTML(studentId) {
     const s = DB.student(studentId);
-    if (!s) return '<span class="italic text-slate-400">Data siswa tidak ditemukan</span>';
+    if (!s) return '<span class="italic text-slate-400">Data peserta didik tidak ditemukan</span>';
     return `${esc(s.nama)}${s.status === 'Pindah' ? ' <span class="tag-pindah">Pindah</span>' : ''}`;
   }
   const nameText = (studentId) => {
     const s = DB.student(studentId);
-    return s ? s.nama + (s.status === 'Pindah' ? ' (Pindah)' : '') : 'Data siswa tidak ditemukan';
+    return s ? s.nama + (s.status === 'Pindah' ? ' (Pindah)' : '') : 'Data peserta didik tidak ditemukan';
   };
 
-  /** Label nama dari FK menteeId (Murid Dampingan Guru Wali). */
   function menteeHTML(menteeId) {
     const m = DB.mentee(menteeId);
-    if (!m) return '<span class="italic text-slate-400">Murid dampingan tidak ditemukan</span>';
+    if (!m) return '<span class="italic text-slate-400">Peserta didik binaan tidak ditemukan</span>';
     return `${esc(m.nama)} <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-bold text-slate-700 ring-1 ring-inset ring-slate-300">${esc(m.kelas)}</span>${m.status === 'Selesai' ? ' <span class="tag-pindah">Selesai</span>' : ''}`;
   }
 
   function senderHTML(c) {
     if (c.isAnonim === true) {
-      return '<span class="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-white"><i data-lucide="shield-question" class="h-3.5 w-3.5 text-emerald-400"></i>Siswa Anonim</span>';
+      return '<span class="inline-flex items-center gap-1.5 rounded-md bg-slate-800 px-2.5 py-0.5 text-xs font-semibold text-white"><i data-lucide="shield-question" class="h-3.5 w-3.5 text-emerald-400"></i>Pengirim Anonim</span>';
     }
     return `<span class="font-semibold text-slate-900">${nameHTML(c.studentId)}</span>`;
   }
 
-  /**
-   * Distribusi Zona Kehadiran dengan dukungan filter periode ('month' | '30d' | 'all')
-   * sekaligus mengecek apakah siswa sudah dihubungi/dibina pada periode tersebut.
-   */
   function zones(period = 'month') {
     const rlogs = DB.all('restorativeLogs');
     const comms = DB.all('parentComms');
@@ -105,9 +98,9 @@ TW.Engine = (() => {
       const hasResto = rlogs.some((r) => r.studentId === s.id && matchesPeriod(r.tanggal, period));
       const hasComm = comms.some((c) => c.studentId === s.id && matchesPeriod(c.tanggal, period));
       let followUpBadge = '';
-      if (hasResto && hasComm) followUpBadge = 'Dibina & Ortu Dihubungi';
-      else if (hasResto) followUpBadge = 'Tercatat Restoratif';
-      else if (hasComm) followUpBadge = 'Ortu Sudah Dihubungi';
+      if (hasResto && hasComm) followUpBadge = 'Sudah Dibina & Dikonfirmasi';
+      else if (hasResto) followUpBadge = 'Dalam Tindak Lanjut';
+      else if (hasComm) followUpBadge = 'Orang Tua Dikonfirmasi';
 
       return {
         student: s,
@@ -127,7 +120,6 @@ TW.Engine = (() => {
     };
   }
 
-  /** Data tren kehadiran harian untuk N tanggal presensi terakhir yang tercatat di kelas. */
   function attendanceTrend(limit = 10) {
     const aktifIds = new Set(DB.activeStudents().map((s) => s.id));
     const byDate = new Map();
