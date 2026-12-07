@@ -1,4 +1,4 @@
-/* Presensi Harian — fokus input cepat. Simpan = UPSERT per (tanggal + studentId). */
+/* Presensi Harian — Pencatatan Kehadiran Tervalidasi per Tanggal & Peserta Didik */
 window.TW = window.TW || {};
 TW.Views = TW.Views || {};
 
@@ -14,16 +14,16 @@ TW.Views.attendance = {
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'calendar-check-2',
-        badge: 'Anti Absen Ganda (Upsert)',
+        badge: 'Pencatatan Presensi Tervalidasi',
         title: 'Presensi Harian Kelas',
-        subtitle: 'Hanya menampilkan siswa Aktif. Menyimpan ulang tanggal yang sama otomatis memperbarui status.',
+        subtitle: 'Menampilkan peserta didik berstatus Aktif. Penyimpanan ulang pada tanggal yang sama akan memperbarui catatan.',
       })}
       <div class="card mb-4 overflow-hidden">
         <div class="band-brand flex flex-col gap-3 p-3.5 sm:flex-row sm:items-end">
-          <div class="sm:w-56"><label class="label" for="at-date">Pilih Tanggal Presensi</label><input id="at-date" type="date" class="input font-mono text-xs" value="${st.date}"></div>
+          <div class="sm:w-56"><label class="label" for="at-date">Tanggal Presensi</label><input id="at-date" type="date" class="input font-mono text-xs" value="${st.date}"></div>
           <div class="flex flex-1 flex-wrap gap-2">
-            <button class="btn btn-ghost" id="at-today">Hari ini</button>
-            <button class="btn btn-soft" id="at-allh">${icon('check-check', 'h-4 w-4')} Semua Hadir</button>
+            <button class="btn btn-ghost" id="at-today">Hari Ini</button>
+            <button class="btn btn-soft" id="at-allh">${icon('check-check', 'h-4 w-4')} Tandai Semua Hadir</button>
           </div>
         </div>
       </div>
@@ -51,9 +51,9 @@ TW.Views.attendance = {
 
     function drawStatus() {
       $('#at-status').innerHTML = (st.hasSaved
-        ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">${icon('check-circle-2', 'h-4 w-4')} Sudah diisi — status tersimpan dimuat</span>`
-        : `<span class="inline-flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">${icon('circle-dashed', 'h-4 w-4')} Belum diisi — default semua Hadir</span>`)
-        + (st.dirty ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">${icon('pencil', 'h-4 w-4')} Ada perubahan belum disimpan</span>` : '')
+        ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">${icon('check-circle-2', 'h-4 w-4')} Data presensi tersimpan</span>`
+        : `<span class="inline-flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">${icon('circle-dashed', 'h-4 w-4')} Presensi belum disimpan (bawaan: Hadir)</span>`)
+        + (st.dirty ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">${icon('pencil', 'h-4 w-4')} Terdapat perubahan belum disimpan</span>` : '')
         + `<span class="text-xs font-medium text-slate-600">${esc(fmtDate(st.date, true))}</span>`;
       const c = { H: 0, S: 0, I: 0, A: 0 };
       Object.values(st.draft).forEach((v) => c[v]++);
@@ -78,11 +78,11 @@ TW.Views.attendance = {
           </div>
           ${v === 'A' ? `
           <div class="mt-2 flex flex-wrap gap-2 sm:pl-[3.75rem]">
-            <button type="button" class="btn btn-warn btn-sm" data-act="followup" data-sid="${esc(s.id)}">${icon('hand-heart', 'h-3.5 w-3.5')} Catat Tindak Lanjut</button>
-            <button type="button" class="btn btn-soft btn-sm" data-act="wa" data-sid="${esc(s.id)}">${icon('message-circle', 'h-3.5 w-3.5')} Kirim WA Ortu</button>
+            <button type="button" class="btn btn-warn btn-sm" data-act="followup" data-sid="${esc(s.id)}">${icon('hand-heart', 'h-3.5 w-3.5')} Catat Pembinaan</button>
+            <button type="button" class="btn btn-soft btn-sm" data-act="wa" data-sid="${esc(s.id)}">${icon('message-circle', 'h-3.5 w-3.5')} Hubungi Orang Tua (WA)</button>
           </div>` : ''}
         </div>`;
-      }).join('') : TW.UI.empty('users', 'Belum ada siswa Aktif. Tambahkan di Data Induk Siswa.');
+      }).join('') : TW.UI.empty('users', 'Belum terdapat peserta didik berstatus Aktif pada Data Induk Siswa.');
       drawStatus();
     }
 
@@ -91,7 +91,7 @@ TW.Views.attendance = {
       st.hasSaved = true;
       st.dirty = false;
       draw();
-      if (!silent) TW.UI.toast(`Presensi ${fmtDate(st.date)} tersimpan (${res.inserted} baru, ${res.updated} diperbarui).`);
+      if (!silent) TW.UI.toast(`Presensi tanggal ${fmtDate(st.date)} berhasil disimpan (${res.inserted} catatan baru, ${res.updated} diperbarui).`);
       return res;
     }
 
@@ -100,7 +100,7 @@ TW.Views.attendance = {
       if (!next) { e.target.value = st.date; return; }
       if (next === st.date) return;
       if (st.dirty) {
-        const ok = await TW.UI.confirm({ title: 'Buang perubahan?', message: 'Ada perubahan presensi yang belum disimpan. Pindah tanggal akan membuangnya.', confirmText: 'Buang & pindah' });
+        const ok = await TW.UI.confirm({ title: 'Batalkan Perubahan Presensi?', message: 'Terdapat perubahan status kehadiran yang belum disimpan. Berpindah tanggal akan membatalkan perubahan tersebut.', confirmText: 'Ya, Pindah Tanggal' });
         if (!ok) { e.target.value = st.date; return; }
       }
       st.date = next;
@@ -120,7 +120,7 @@ TW.Views.attendance = {
         return;
       }
       if (b.dataset.act) {
-        if (st.dirty || !st.hasSaved) { save(true); TW.UI.toast('Presensi disimpan otomatis.', 'info'); }
+        if (st.dirty || !st.hasSaved) { save(true); TW.UI.toast('Presensi disimpan secara otomatis.', 'info'); }
         const target = b.dataset.act === 'wa' ? 'comms' : 'restorative';
         TW.App.navigate(target, { studentId: b.dataset.sid, template: 'alpa', tanggal: st.date });
       }
