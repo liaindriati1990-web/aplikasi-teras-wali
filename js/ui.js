@@ -1,11 +1,11 @@
-/* TerasWali — UI: modal, toast, header halaman ringkas, kop surat, orientasi cetak, & Freeform Cropper */
+/* TerasWali — UI: komponen antarmuka, modal, notifikasi, kop surat resmi, & pengolah foto */
 window.TW = window.TW || {};
 
 TW.UI = (() => {
   const { esc, fmtLongDate, today, initials } = TW.Utils;
 
   const icon = (name, cls = 'h-4 w-4') => `<i data-lucide="${name}" class="${cls}"></i>`;
-  const refreshIcons = () => { try { window.lucide && window.lucide.createIcons(); } catch (_) { /* CDN offline */ } };
+  const refreshIcons = () => { try { window.lucide && window.lucide.createIcons(); } catch (_) {} };
 
   const brandCrestSVG = (cls = 'h-6 w-6') => `
     <svg viewBox="0 0 40 40" fill="none" class="${cls}" aria-hidden="true">
@@ -13,7 +13,6 @@ TW.UI = (() => {
       <path d="M20 9 7 15.8 20 22.6l10.5-5.5V25H33V15.8L20 9Zm-8 10.9v5.8c0 2.6 3.6 4.9 8 4.9s8-2.3 8-4.9v-5.8L20 24.2l-8-4.3Z" style="fill:var(--brand-accent-light, #34D399)"/>
     </svg>`;
 
-  /** Avatar Guru Wali Kelas (mengikuti tema warna aktif atau menampilkan foto asli hasil crop). */
   function teacherAvatarHTML(cfg, sizeCls = 'h-10 w-10', textCls = 'text-xs') {
     if (cfg?.fotoWali) {
       return `<img src="${esc(cfg.fotoWali)}" alt="${esc(cfg.namaWali || 'Foto Guru')}" class="${sizeCls} shrink-0 rounded-xl object-cover ring-2 ring-white/25 shadow-sm">`;
@@ -21,7 +20,6 @@ TW.UI = (() => {
     return `<div class="${sizeCls} ${textCls} flex shrink-0 items-center justify-center rounded-xl font-extrabold text-white shadow-sm" style="background:linear-gradient(135deg,var(--brand),var(--brand-dark))">${esc(initials(cfg?.namaWali || 'WK'))}</div>`;
   }
 
-  /** Header halaman kerja ringkas (menghemat ruang vertikal layar agar konten utama langsung terlihat). */
   function pageHeadHTML({ iconName = 'layout-grid', badge = '', title = '', subtitle = '', actionsHTML = '' } = {}) {
     return `
       <div class="page-head no-print mb-5 p-4 sm:px-5 sm:py-4">
@@ -41,7 +39,6 @@ TW.UI = (() => {
       </div>`;
   }
 
-  /** Cetak dokumen PDF dengan pilihan orientasi kertas A4 ('landscape' | 'portrait'). */
   function printDoc(orientation = 'landscape') {
     const mode = orientation === 'portrait' ? 'portrait' : 'landscape';
     let styleEl = document.getElementById('tw-print-orientation');
@@ -55,7 +52,7 @@ TW.UI = (() => {
     window.print();
   }
 
-  /* ------------------------------ TOAST ------------------------------ */
+  /* ------------------------------ NOTIFIKASI ------------------------------ */
   function toast(message, type = 'success') {
     const root = document.getElementById('toast-root');
     if (!root) return;
@@ -125,7 +122,7 @@ TW.UI = (() => {
     if (e.key === 'Escape' && stack.length) stack[stack.length - 1].close();
   });
 
-  function confirm({ title = 'Konfirmasi', message = '', confirmText = 'Ya, lanjutkan', danger = false } = {}) {
+  function confirm({ title = 'Konfirmasi', message = '', confirmText = 'Ya, Lanjutkan', danger = false } = {}) {
     return new Promise((resolve) => {
       let answered = false;
       const done = (v) => { if (!answered) { answered = true; resolve(v); } };
@@ -143,8 +140,8 @@ TW.UI = (() => {
     });
   }
 
-  /* ---------------- INTERACTIVE FREE-CROP PHOTO MODAL ---------------- */
-  function openPhotoCropper({ initialSrc = '', title = 'Unggah & Crop Bebas Foto Guru' } = {}) {
+  /* ---------------- PENGOLAH & PEMOTONG FOTO GURU ---------------- */
+  function openPhotoCropper({ initialSrc = '', title = 'Unggah dan Sesuaikan Foto Guru' } = {}) {
     return new Promise((resolve) => {
       let done = false;
       const finish = (val) => { if (!done) { done = true; resolve(val); } };
@@ -156,14 +153,14 @@ TW.UI = (() => {
         body: `
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <label class="btn btn-primary btn-sm cursor-pointer">
-              ${icon('upload', 'h-3.5 w-3.5')} Pilih Foto dari Perangkat
+              ${icon('upload', 'h-3.5 w-3.5')} Pilih Berkas Foto
               <input type="file" id="cp-file" accept="image/*" class="hidden">
             </label>
             <div class="flex flex-wrap gap-1.5" id="cp-tools">
-              <button type="button" class="btn btn-ghost btn-sm" data-preset="free" title="Bebas geser semua sisi">Bebas</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-preset="1:1" title="Bentuk kotak 1:1">1:1</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-preset="3:4" title="Bentuk pasfoto 3:4">3:4</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-preset="full" title="Pilih seluruh area foto">Penuh</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="free" title="Rasio bebas">Bebas</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="1:1" title="Rasio persegi 1:1">1:1</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="3:4" title="Rasio pasfoto 3:4">3:4</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preset="full" title="Pilih seluruh bidang gambar">Penuh</button>
               <button type="button" class="btn btn-ghost btn-sm" id="cp-rot" title="Putar 90 derajat">${icon('rotate-cw', 'h-3.5 w-3.5')} Putar</button>
             </div>
           </div>
@@ -171,11 +168,11 @@ TW.UI = (() => {
           <div class="crop-stage" id="cp-stage">
             <div id="cp-empty" class="${initialSrc ? 'hidden' : ''} p-8 text-center text-slate-400">
               ${icon('image-plus', 'mx-auto mb-2 h-10 w-10 text-slate-500')}
-              <p class="text-sm font-medium text-slate-300">Pilih foto guru untuk mulai memotong bebas</p>
-              <p class="mt-1 text-xs text-slate-400">Tarik sudut atau sisi kotak untuk menyesuaikan batas foto secara bebas.</p>
+              <p class="text-sm font-medium text-slate-300">Pilih berkas foto untuk mulai menyesuaikan bidang gambar</p>
+              <p class="mt-1 text-xs text-slate-400">Tarik sudut atau sisi bingkai untuk mengatur area pemotongan.</p>
             </div>
             <div class="crop-img-wrap ${initialSrc ? '' : 'hidden'}" id="cp-wrap">
-              <img id="cp-img" alt="Sumber Crop">
+              <img id="cp-img" alt="Sumber Foto">
               <div class="crop-box" id="cp-box">
                 ${['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map((h) => `<span class="crop-handle" data-h="${h}"></span>`).join('')}
               </div>
@@ -186,8 +183,8 @@ TW.UI = (() => {
             <div class="flex items-center gap-3">
               <canvas id="cp-prev" width="64" height="64" class="h-14 w-14 rounded-xl border border-slate-300 bg-white object-cover shadow-sm"></canvas>
               <div class="text-xs">
-                <div class="font-bold text-slate-800">Pratinjau Hasil Crop</div>
-                <div class="text-slate-600" id="cp-dim">Tarik ke-8 titik sisi/sudut secara bebas sesuai keinginan.</div>
+                <div class="font-bold text-slate-800">Pratinjau Hasil</div>
+                <div class="text-slate-600" id="cp-dim">Sesuaikan bingkai pada foto menggunakan delapan titik kendali.</div>
               </div>
             </div>
           </div>`,
@@ -238,7 +235,7 @@ TW.UI = (() => {
         const scale = Math.max(96 / sw, 96 / sh);
         const dw = sw * scale, dh = sh * scale;
         pctx.drawImage(img, sx, sy, sw, sh, (96 - dw) / 2, (96 - dh) / 2, dw, dh);
-        dimLabel.textContent = `Area terpilih: ${Math.round(sw)} × ${Math.round(sh)} px (Rasio bebas)`;
+        dimLabel.textContent = `Dimensi terpilih: ${Math.round(sw)} × ${Math.round(sh)} piksel`;
       }
 
       function applyPreset(kind) {
@@ -271,14 +268,14 @@ TW.UI = (() => {
           saveBtn.disabled = false;
           requestAnimationFrame(() => applyPreset('1:1'));
         };
-        img.onerror = () => toast('Gambar tidak dapat dimuat.', 'error');
+        img.onerror = () => toast('Berkas gambar tidak dapat dimuat.', 'error');
         img.src = src;
       }
 
       m.$('#cp-file').addEventListener('change', (e) => {
         const f = e.target.files?.[0];
         if (!f) return;
-        if (!f.type.startsWith('image/')) return toast('Pilih berkas gambar (JPG/PNG/WebP).', 'error');
+        if (!f.type.startsWith('image/')) return toast('Pilih berkas gambar dengan format JPG, PNG, atau WebP.', 'error');
         const r = new FileReader();
         r.onload = () => loadSrc(r.result);
         r.readAsDataURL(f);
@@ -379,12 +376,11 @@ TW.UI = (() => {
     });
   }
 
-  /* ------------------------------ HELPERS ---------------------------- */
-  function studentOptions({ selectedId = '', placeholder = '— Pilih siswa kelas —', includeAll = false } = {}) {
+  /* ------------------------------ BANTUAN FORMULIR ---------------------------- */
+  function studentOptions({ selectedId = '', placeholder = '— Pilih peserta didik —', includeAll = false } = {}) {
     const list = includeAll
       ? TW.DB.all('students').sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
       : TW.DB.activeStudents();
-    // Sertakan siswa terkait walaupun berstatus Pindah saat mengedit data lama
     if (!includeAll && selectedId && !list.some((s) => s.id === selectedId)) {
       const sel = TW.DB.student(selectedId);
       if (sel) list.push(sel);
@@ -394,7 +390,7 @@ TW.UI = (() => {
     return `<option value="">${esc(placeholder)}</option>${opts.join('')}`;
   }
 
-  function menteeOptions({ selectedId = '', placeholder = '— Pilih murid dampingan —', includeAll = false } = {}) {
+  function menteeOptions({ selectedId = '', placeholder = '— Pilih peserta didik binaan —', includeAll = false } = {}) {
     const list = includeAll
       ? TW.DB.all('gwProfiles').sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
       : TW.DB.activeMentees();
@@ -464,7 +460,7 @@ TW.UI = (() => {
           <div class="kop-logo-box">${leftLogo}</div>
           <div class="min-w-0 flex-1 text-center">
             ${cfg.instansi ? `<div class="text-xs font-bold uppercase tracking-wider text-slate-700">${esc(cfg.instansi)}</div>` : ''}
-            <div class="mt-0.5 text-lg font-extrabold uppercase tracking-tight text-slate-900">${esc(cfg.sekolah || 'Nama Sekolah')}</div>
+            <div class="mt-0.5 text-lg font-extrabold uppercase tracking-tight text-slate-900">${esc(cfg.sekolah || 'Nama Satuan Pendidikan')}</div>
             ${cfg.npsn ? `<div class="font-mono text-xs font-semibold text-slate-600">NPSN: ${esc(cfg.npsn)}</div>` : ''}
             ${cfg.alamatSekolah ? `<div class="mt-0.5 text-xs text-slate-600">${esc(cfg.alamatSekolah)}</div>` : ''}
           </div>
