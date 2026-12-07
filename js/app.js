@@ -1,4 +1,4 @@
-/* TerasWali — App: Shell Arsitektural, Mesin Tema Dinamis, Kartu Foto Wali Kelas, & Router */
+/* TerasWali — App: Kerangka Aplikasi, Manajemen Tema, Kartu Identitas Guru, & Navigasi */
 window.TW = window.TW || {};
 
 TW.App = (() => {
@@ -9,7 +9,7 @@ TW.App = (() => {
     {
       group: 'Operasional Kelas',
       items: [
-        { id: 'dashboard', label: 'Dasbor Pantau', short: 'Dasbor', icon: 'layout-grid' },
+        { id: 'dashboard', label: 'Dasbor Utama', short: 'Dasbor', icon: 'layout-grid' },
         { id: 'students', label: 'Data Induk Siswa', short: 'Siswa', icon: 'users' },
         { id: 'attendance', label: 'Presensi Harian', short: 'Presensi', icon: 'calendar-check-2' },
       ],
@@ -18,15 +18,15 @@ TW.App = (() => {
       group: 'Pembinaan & Perwalian',
       items: [
         { id: 'guruwali', label: 'Tugas Guru Wali', short: 'Guru Wali', icon: 'compass' },
-        { id: 'restorative', label: 'Tindak Lanjut', short: 'Restoratif', icon: 'handshake' },
-        { id: 'journal', label: 'Jurnal & Curhat', short: 'Jurnal', icon: 'book-open-check', badge: true },
-        { id: 'comms', label: 'Komunikasi Ortu', short: 'Komunikasi', icon: 'messages-square' },
+        { id: 'restorative', label: 'Pembinaan & Tindak Lanjut', short: 'Pembinaan', icon: 'handshake' },
+        { id: 'journal', label: 'Jurnal & Layanan Konseling', short: 'Jurnal', icon: 'book-open-check', badge: true },
+        { id: 'comms', label: 'Komunikasi Orang Tua', short: 'Komunikasi', icon: 'messages-square' },
       ],
     },
     {
       group: 'Laporan & Sistem',
       items: [
-        { id: 'report', label: 'Rekap & Cetak', short: 'Rekap', icon: 'printer' },
+        { id: 'report', label: 'Rekapitulasi & Cetak', short: 'Laporan', icon: 'printer' },
         { id: 'settings', label: 'Pengaturan', short: 'Pengaturan', icon: 'sliders-horizontal' },
       ],
     },
@@ -65,19 +65,17 @@ TW.App = (() => {
       </button>`).join('');
 
     $('admin-root').innerHTML = `
-      <!-- Sidebar Desktop -->
       <aside id="sidebar" class="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-white/10 lg:flex">
         <div id="sb-brand" class="border-b border-white/10 px-4 py-4"></div>
         <nav class="flex-1 space-y-2 overflow-y-auto px-3 py-2" aria-label="Navigasi Utama">${railGroupHTML}</nav>
         <div class="border-t border-white/10 p-3">
-          <button type="button" id="sb-who" data-open-teacher-modal title="Klik untuk atur Identitas & Foto Guru Wali Kelas" class="sb-card-prof group mb-2.5 flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 text-left transition hover:border-white/25 hover:bg-white/10"></button>
+          <button type="button" id="sb-who" data-open-teacher-modal title="Ubah Identitas dan Foto Guru" class="sb-card-prof group mb-2.5 flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 text-left transition hover:border-white/25 hover:bg-white/10"></button>
           <button class="sb-logout flex w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white" data-logout>
             ${icon('log-out', 'h-3.5 w-3.5')} Keluar Sesi
           </button>
         </div>
       </aside>
 
-      <!-- Area Konten Utama -->
       <div id="main-wrap" class="lg:pl-64">
         <header id="topbar" class="no-print sticky top-0 z-30 border-b border-slate-200/85 bg-white/90 backdrop-blur-md">
           <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 lg:px-8">
@@ -91,7 +89,7 @@ TW.App = (() => {
             <div class="flex items-center gap-2.5">
               <span id="tb-title" class="truncate text-xs font-bold text-slate-600 lg:hidden"></span>
               <div id="tb-inst" class="hidden items-center gap-2 sm:flex"></div>
-              <button type="button" class="btn btn-ghost btn-sm lg:hidden" data-open-teacher-modal aria-label="Profil & Pengaturan">${icon('sliders-horizontal', 'h-3.5 w-3.5')}</button>
+              <button type="button" class="btn btn-ghost btn-sm lg:hidden" data-open-teacher-modal aria-label="Profil dan Pengaturan">${icon('sliders-horizontal', 'h-3.5 w-3.5')}</button>
             </div>
           </div>
         </header>
@@ -101,7 +99,6 @@ TW.App = (() => {
         </main>
       </div>
 
-      <!-- Navigasi Bawah Mobile -->
       <nav id="bottom-nav" class="no-print safe-bottom fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" aria-label="Navigasi Bawah">
         ${BOTTOM.map((id) => {
           const n = NAV.find((x) => x.id === id);
@@ -110,15 +107,14 @@ TW.App = (() => {
         <button class="bn-item" id="bn-menu">${icon('menu', 'h-5 w-5')}<span>Menu</span></button>
       </nav>
 
-      <!-- Drawer Menu Mobile -->
       <div id="drawer" class="no-print fixed inset-0 z-50" hidden>
         <div class="absolute inset-0 bg-slate-900/55 backdrop-blur-[1px]" data-drawer-close></div>
         <div class="safe-bottom absolute inset-x-0 bottom-0 rounded-t-2xl bg-slate-50 p-4 shadow-2xl" style="animation:slideUp .18s ease-out">
           <div class="mx-auto mb-3 h-1 w-10 rounded-full bg-slate-300"></div>
           <div class="mb-3 flex items-center justify-between">
             <div>
-              <h2 class="text-sm font-extrabold text-slate-900">Semua Modul</h2>
-              <p class="text-xs text-slate-500">Pilih menu administrasi atau pembinaan</p>
+              <h2 class="text-sm font-extrabold text-slate-900">Daftar Modul</h2>
+              <p class="text-xs text-slate-500">Pilih menu administrasi atau pembinaan peserta didik</p>
             </div>
             <button class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70" data-drawer-close aria-label="Tutup menu">${icon('x', 'h-5 w-5')}</button>
           </div>
@@ -239,7 +235,7 @@ TW.App = (() => {
       TW.Views[app.route].render(root, params);
     } catch (err) {
       console.error(err);
-      root.innerHTML = `<div class="card p-6 text-sm text-red-700">Terjadi kesalahan saat memuat halaman: ${esc(err.message)}</div>`;
+      root.innerHTML = `<div class="card p-6 text-sm text-red-700">Terjadi kendala saat memuat halaman: ${esc(err.message)}</div>`;
     }
     document.title = `${TW.Views[app.route].title} · TerasWali`;
     setActive();
@@ -263,11 +259,19 @@ TW.App = (() => {
         }
       }
     } catch (e) {
-      console.warn('[TerasWali] Sinkronisasi cloud admin gagal (memakai data lokal):', e);
+      const msg = String(e?.message || '');
+      if (msg.includes('AUTH_REQUIRED')) {
+        TW.UI.toast('Sesi server telah berakhir. Silakan masuk kembali untuk menyinkronkan data.', 'warn');
+        logout();
+        return;
+      }
+      console.warn('[TerasWali] Sinkronisasi server tertunda (menggunakan salinan lokal):', msg);
     }
   }
 
   function logout() {
+    const sess = TW.Auth.getSession();
+    if (sess?.role === 'admin') TW.DB.logoutAdminSession();
     TW.Auth.clear();
     location.hash = '';
     start();
@@ -288,7 +292,12 @@ TW.App = (() => {
       admin.hidden = false;
       buildShell();
       app.render();
-      if (evt?.justLoggedIn) pullAdminCloudData();
+      if (evt?.justLoggedIn) {
+        pullAdminCloudData();
+        if (evt.isDefaultPassword) {
+          TW.UI.toast('Anda masih memakai kata sandi bawaan. Segera ubah kata sandi melalui menu Pengaturan → Akun & Koneksi.', 'warn');
+        }
+      }
     } else if (validRemoteSiswa || validLocalSiswa) {
       siswa.hidden = false;
       TW.StudentMode.render(siswa, session, { onLogout: logout });
@@ -312,7 +321,6 @@ TW.App = (() => {
       if (sess?.role === 'admin') {
         await pullAdminCloudData();
       } else if (!sess) {
-        // Hanya tarik identitas publik sekolah/tema untuk layar login (tanpa mengunduh data siswa/curhat!)
         try {
           const res = await TW.DB.syncPublicMeta();
           if (res.ok && res.changed && !TW.Auth.getSession()) {
@@ -320,7 +328,7 @@ TW.App = (() => {
             const typing = inputs.some((id) => document.getElementById(id)?.value);
             if (!typing) start();
           }
-        } catch (_) { /* abaikan bila offline */ }
+        } catch (_) {}
       }
     }
   });
