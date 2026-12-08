@@ -169,17 +169,17 @@ TW.Auth = (() => {
 
               <form id="au-siswa" class="hidden space-y-4" autocomplete="off" novalidate>
                 <div>
-                  <label class="label" for="au-siswa-user">Identitas Siswa (NISN atau Nama Lengkap)</label>
+                  <label class="label" for="au-siswa-user">Identitas Siswa (Username, NISN, atau Nama Lengkap)</label>
                   <div class="relative">
                     <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${icon('user', 'h-4 w-4')}</span>
-                    <input class="input pl-9" id="au-siswa-user" type="text" placeholder="Masukkan NISN atau nama lengkap">
+                    <input class="input pl-9" id="au-siswa-user" type="text" placeholder="Masukkan username, NISN, atau nama lengkap">
                   </div>
                 </div>
                 <div>
-                  <label class="label" for="au-siswa-pass">Kode Akses</label>
+                  <label class="label" for="au-siswa-pass">Kata Sandi / Kode Akses</label>
                   <div class="relative">
                     <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">${icon('key-round', 'h-4 w-4')}</span>
-                    <input class="input pl-9 pr-10" id="au-siswa-pass" type="password" maxlength="16" placeholder="Masukkan kode akses">
+                    <input class="input pl-9 pr-10" id="au-siswa-pass" type="password" maxlength="16" placeholder="Masukkan kata sandi atau kode akses">
                     <button type="button" data-toggle-pw="#au-siswa-pass" class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Tampilkan kode akses">
                       ${icon('eye', 'h-4 w-4')}
                     </button>
