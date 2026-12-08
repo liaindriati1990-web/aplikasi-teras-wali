@@ -788,7 +788,38 @@ TW.Views.settings = {
           const payload = [...draftCreds.entries()].map(([id, v]) => ({ id, ...v }));
           const url = pane.querySelector('#s-api')?.value.trim() || cfg.apiUrl || TW.Config?.GAS_WEB_APP_URL;
           const syncToken = pane.querySelector('#s-tok')?.value.trim() ?? (cfg.syncToken || '');
-          DB.updateStudentPortalCredsBatch(payload, { sync: false });
+          if (typeof DB.updateStudentPortalCredsBatch === 'function') {
+            DB.updateStudentPortalCredsBatch(payload, { sync: false });
+          } else {
+            // Cadangan apabila peramban masih memuat salinan tembolok js/db.js versi sebelumnya
+            const used = new Map();
+            for (const row of payload) {
+              const s = DB.student(row.id);
+              if (!s) continue;
+              const pu = String(row.portalUser ?? '').trim();
+              const ka = String(row.kodeAkses ?? '').trim();
+              if (pu) {
+                if (!/^[a-zA-Z0-9._-]{3,32}$/.test(pu) || !/[a-zA-Z]/.test(pu)) {
+                  throw new Error(`Username "${pu}" untuk ${s.nama} harus terdiri atas 3–32 karakter dan memuat huruf.`);
+                }
+                const low = pu.toLowerCase();
+                if (used.has(low)) throw new Error(`Username "${pu}" dipakai ganda.`);
+                used.set(low, s.nama);
+              }
+              if (ka && (ka.length < 4 || ka.length > 16)) {
+                throw new Error(`Kata sandi / kode akses untuk ${s.nama} harus terdiri atas 4–16 karakter.`);
+              }
+            }
+            for (const row of payload) {
+              const s = DB.student(row.id);
+              if (!s) continue;
+              DB.updateStudent(s.id, {
+                ...s,
+                portalUser: String(row.portalUser ?? '').trim(),
+                kodeAkses: String(row.kodeAkses ?? '').trim(),
+              });
+            }
+          }
           markPortalDirty(false);
           if (url) {
             if (!/^https:\/\//.test(url)) throw new Error('Alamat Web App server harus diawali dengan https://');
@@ -909,7 +940,23 @@ TW.Views.settings = {
         box.textContent = 'Sedang memverifikasi kredensial peserta didik…';
         box.classList.remove('hidden');
         try {
-          const probe = await DB.probeStudentPortal(ident, secret);
+          let probe;
+          if (typeof DB.probeStudentPortal === 'function') {
+            probe = await DB.probeStudentPortal(ident, secret);
+          } else {
+            const url = pane.querySelector('#s-api')?.value.trim() || cfg.apiUrl || TW.Config?.GAS_WEB_APP_URL;
+            const localStudent = typeof DB.verifyLocalStudentLogin === 'function' ? DB.verifyLocalStudentLogin(ident, secret) : null;
+            if (!url) {
+              probe = { hasUrl: false, localStudent, remoteOk: !!localStudent, remoteStudent: localStudent, remoteError: '' };
+            } else {
+              try {
+                const res = await DB.authenticateStudent(ident, secret);
+                probe = { hasUrl: true, localStudent, remoteOk: true, remoteStudent: res.student, remoteError: '' };
+              } catch (e) {
+                probe = { hasUrl: true, localStudent, remoteOk: false, remoteStudent: null, remoteError: e.message };
+              }
+            }
+          }
           if (probe.remoteOk && probe.remoteStudent) {
             const st = probe.remoteStudent;
             box.className = 'mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-900';
