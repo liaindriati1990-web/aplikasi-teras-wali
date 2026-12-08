@@ -40,6 +40,9 @@ TW.UI = (() => {
   }
 
   function printDoc(orientation = 'landscape') {
+    document.body.classList.remove('printing-cards');
+    const oldCards = document.getElementById('tw-print-cards');
+    if (oldCards) oldCards.remove();
     const mode = orientation === 'portrait' ? 'portrait' : 'landscape';
     let styleEl = document.getElementById('tw-print-orientation');
     if (!styleEl) {
