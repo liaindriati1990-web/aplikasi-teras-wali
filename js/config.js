@@ -9,7 +9,7 @@ window.TW = window.TW || {};
 TW.Config = {
   /* 1. IDENTITAS INSTANSI, SATUAN PENDIDIKAN & WALI KELAS */
   APP_NAME: 'TerasWali',
-  APP_VERSION: '2.3.2',
+  APP_VERSION: '2.3.3',
   INSTANSI: 'Pemerintah Daerah / Dinas Pendidikan',
   SEKOLAH: 'SMP Negeri 1 Nusantara',
   NPSN: '20219401',
