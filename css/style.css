@@ -630,6 +630,9 @@ table.tbl tr:last-child td { border-bottom: 0; }
   #admin-root > div, #main-wrap { padding: 0 !important; margin: 0 !important; }
   main { padding: 0 !important; max-width: none !important; }
   .print-only { display: block !important; }
+  body.printing-cards #admin-root,
+  body.printing-cards .modal-backdrop { display: none !important; }
+  body.printing-cards #tw-print-cards { display: block !important; }
   .card { border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
   .scroll-x { overflow: visible !important; }
   table.tbl { font-size: 9.5pt; }
