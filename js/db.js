@@ -18,7 +18,7 @@ TW.DB = (() => {
 
   /** 1 kunci tabel = 1 tab Google Sheets. */
   const SCHEMA = {
-    students: ['id', 'nisn', 'nama', 'gender', 'tempatLahir', 'tanggalLahir', 'namaOrtu', 'waOrtu', 'status', 'catatanKhusus', 'kodeAkses'],
+    students: ['id', 'nisn', 'nama', 'gender', 'tempatLahir', 'tanggalLahir', 'namaOrtu', 'waOrtu', 'status', 'catatanKhusus', 'kodeAkses', 'portalUser'],
     attendance: ['id', 'tanggal', 'studentId', 'status'],
     restorativeLogs: ['id', 'tanggal', 'studentId', 'pemicu', 'kesepakatan', 'status'],
     characterJournals: ['id', 'tanggal', 'studentId', 'kategori', 'catatan'],
@@ -109,14 +109,14 @@ TW.DB = (() => {
   function buildSeed() {
     const wa = U.normalizeWA;
     const students = [
-      { id: 's1', nisn: '0081234101', nama: 'Ahmad Fauzi Ramadhan', gender: 'L', tempatLahir: 'Bandung', tanggalLahir: '2013-07-14', namaOrtu: 'Bapak Hendra Ramadhan', waOrtu: wa('0812-3456-7801'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's2', nisn: '0081234202', nama: 'Siti Nurhaliza', gender: 'P', tempatLahir: 'Cimahi', tanggalLahir: '2013-11-03', namaOrtu: 'Ibu Aminah', waOrtu: wa('0852 3456 7802'), status: 'Aktif', catatanKhusus: 'Alergi makanan laut', kodeAkses: '' },
-      { id: 's3', nisn: '0081234303', nama: 'Budi Santoso', gender: 'L', tempatLahir: 'Sumedang', tanggalLahir: '2013-04-21', namaOrtu: 'Bapak Slamet Santoso', waOrtu: wa('0813-3456-7803'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's4', nisn: '0081234404', nama: 'Dewi Lestari', gender: 'P', tempatLahir: 'Garut', tanggalLahir: '2013-09-08', namaOrtu: 'Ibu Sri Wahyuni', waOrtu: wa('0878 3456 7804'), status: 'Aktif', catatanKhusus: 'Riwayat sakit maag berkala; tinggal bersama nenek.', kodeAkses: '' },
-      { id: 's5', nisn: '0081234505', nama: 'Rizky Pratama', gender: 'L', tempatLahir: 'Bandung', tanggalLahir: '2013-02-19', namaOrtu: 'Bapak Agus Pratama', waOrtu: wa('0819-3456-7805'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's6', nisn: '0081234606', nama: 'Anisa Putri Maharani', gender: 'P', tempatLahir: 'Tasikmalaya', tanggalLahir: '2013-12-27', namaOrtu: 'Ibu Ratna Dewi', waOrtu: wa('0821 3456 7806'), status: 'Aktif', catatanKhusus: '', kodeAkses: '' },
-      { id: 's7', nisn: '0081234707', nama: 'Muhammad Daffa Alfarizi', gender: 'L', tempatLahir: 'Jakarta', tanggalLahir: '2013-05-30', namaOrtu: 'Bapak Irfan Alfarizi', waOrtu: wa('0815-3456-7807'), status: 'Aktif', catatanKhusus: 'Memerlukan tempat duduk barisan depan (gangguan penglihatan).', kodeAkses: '' },
-      { id: 's8', nisn: '0081234808', nama: 'Kevin Aditya Nugroho', gender: 'L', tempatLahir: 'Bogor', tanggalLahir: '2013-08-12', namaOrtu: 'Ibu Linda Nugroho', waOrtu: wa('0816-3456-7808'), status: 'Pindah', catatanKhusus: 'Mutasi ke SMPN 3 Bandung.', kodeAkses: '' },
+      { id: 's1', nisn: '0081234101', nama: 'Ahmad Fauzi Ramadhan', gender: 'L', tempatLahir: 'Bandung', tanggalLahir: '2013-07-14', namaOrtu: 'Bapak Hendra Ramadhan', waOrtu: wa('0812-3456-7801'), status: 'Aktif', catatanKhusus: '', kodeAkses: '', portalUser: '' },
+      { id: 's2', nisn: '0081234202', nama: 'Siti Nurhaliza', gender: 'P', tempatLahir: 'Cimahi', tanggalLahir: '2013-11-03', namaOrtu: 'Ibu Aminah', waOrtu: wa('0852 3456 7802'), status: 'Aktif', catatanKhusus: 'Alergi makanan laut', kodeAkses: '', portalUser: '' },
+      { id: 's3', nisn: '0081234303', nama: 'Budi Santoso', gender: 'L', tempatLahir: 'Sumedang', tanggalLahir: '2013-04-21', namaOrtu: 'Bapak Slamet Santoso', waOrtu: wa('0813-3456-7803'), status: 'Aktif', catatanKhusus: '', kodeAkses: '', portalUser: '' },
+      { id: 's4', nisn: '0081234404', nama: 'Dewi Lestari', gender: 'P', tempatLahir: 'Garut', tanggalLahir: '2013-09-08', namaOrtu: 'Ibu Sri Wahyuni', waOrtu: wa('0878 3456 7804'), status: 'Aktif', catatanKhusus: 'Riwayat sakit maag berkala; tinggal bersama nenek.', kodeAkses: '', portalUser: '' },
+      { id: 's5', nisn: '0081234505', nama: 'Rizky Pratama', gender: 'L', tempatLahir: 'Bandung', tanggalLahir: '2013-02-19', namaOrtu: 'Bapak Agus Pratama', waOrtu: wa('0819-3456-7805'), status: 'Aktif', catatanKhusus: '', kodeAkses: '', portalUser: '' },
+      { id: 's6', nisn: '0081234606', nama: 'Anisa Putri Maharani', gender: 'P', tempatLahir: 'Tasikmalaya', tanggalLahir: '2013-12-27', namaOrtu: 'Ibu Ratna Dewi', waOrtu: wa('0821 3456 7806'), status: 'Aktif', catatanKhusus: '', kodeAkses: '', portalUser: '' },
+      { id: 's7', nisn: '0081234707', nama: 'Muhammad Daffa Alfarizi', gender: 'L', tempatLahir: 'Jakarta', tanggalLahir: '2013-05-30', namaOrtu: 'Bapak Irfan Alfarizi', waOrtu: wa('0815-3456-7807'), status: 'Aktif', catatanKhusus: 'Memerlukan tempat duduk barisan depan (gangguan penglihatan).', kodeAkses: '', portalUser: '' },
+      { id: 's8', nisn: '0081234808', nama: 'Kevin Aditya Nugroho', gender: 'L', tempatLahir: 'Bogor', tanggalLahir: '2013-08-12', namaOrtu: 'Ibu Linda Nugroho', waOrtu: wa('0816-3456-7808'), status: 'Pindah', catatanKhusus: 'Mutasi ke SMPN 3 Bandung.', kodeAkses: '', portalUser: '' },
     ];
 
     const days = U.lastWeekdays(10);
@@ -204,6 +204,7 @@ TW.DB = (() => {
         tanggalLahir: String(s.tanggalLahir ?? ''),
         catatanKhusus: String(s.catatanKhusus ?? ''),
         kodeAkses: String(s.kodeAkses ?? '').trim(),
+        portalUser: String(s.portalUser ?? '').trim(),
       };
     });
     const seen = new Map();
@@ -452,10 +453,12 @@ TW.DB = (() => {
       : '';
     const identLower = ident.toLowerCase().replace(/\s+/g, ' ');
     return activeStudents().find((s) => {
+      const sUser = String(s.portalUser || '').trim().toLowerCase();
       const sNisn = String(s.nisn || '').replace(/\D/g, '').padStart(10, '0');
+      const byPortalUser = !!sUser && sUser === identLower;
       const byNisn = !!identNisn && sNisn === identNisn;
       const byNama = String(s.nama || '').trim().toLowerCase().replace(/\s+/g, ' ') === identLower;
-      if (!byNisn && !byNama) return false;
+      if (!byPortalUser && !byNisn && !byNama) return false;
       const expected = String(s.kodeAkses || '').trim() || (sNisn.length >= 4 ? sNisn.slice(-4) : '');
       return expected && code === expected;
     }) || null;
@@ -656,6 +659,7 @@ TW.DB = (() => {
     const tanggalLahir = rawTgl ? U.normalizeDateStr(rawTgl) : '';
     const waOrtu = U.normalizeWA(data.waOrtu);
     const kodeAkses = String(data.kodeAkses ?? '').trim();
+    const portalUser = String(data.portalUser ?? '').trim();
     if (!/^\d{10}$/.test(nisn)) throw new Error('NISN wajib berjumlah tepat 10 digit angka.');
     if (db.students.some((s) => s.nisn === nisn && s.id !== ignoreId)) throw new Error('NISN tersebut telah terdaftar pada peserta didik lain.');
     if (nama.length < 3) throw new Error('Nama peserta didik minimal terdiri atas 3 karakter.');
@@ -664,6 +668,15 @@ TW.DB = (() => {
     if (waOrtu && !U.isValidWA(waOrtu)) throw new Error('Format nomor WhatsApp orang tua tidak valid (contoh: 081234567890).');
     if (kodeAkses && (kodeAkses.length < 4 || kodeAkses.length > 16)) {
       throw new Error('Kode akses portal siswa harus terdiri atas 4–16 karakter (kosongkan untuk memakai 4 digit terakhir NISN).');
+    }
+    if (portalUser) {
+      if (!/^[a-zA-Z0-9._-]{3,32}$/.test(portalUser) || !/[a-zA-Z]/.test(portalUser)) {
+        throw new Error('Username Portal Siswa harus terdiri atas 3–32 karakter (memuat huruf; boleh memakai huruf, angka, titik, garis bawah, atau tanda hubung).');
+      }
+      const low = portalUser.toLowerCase();
+      if (db.students.some((s) => String(s.portalUser || '').trim().toLowerCase() === low && s.id !== ignoreId)) {
+        throw new Error(`Username Portal Siswa "${portalUser}" sudah digunakan oleh peserta didik lain.`);
+      }
     }
     return {
       nisn,
@@ -675,6 +688,7 @@ TW.DB = (() => {
       waOrtu,
       catatanKhusus: String(data.catatanKhusus || '').trim(),
       kodeAkses,
+      portalUser,
     };
   }
 
@@ -691,6 +705,54 @@ TW.DB = (() => {
     Object.assign(s, cleanStudent({ ...s, ...data }, id));
     save();
     return s;
+  }
+
+  function updateStudentPortalCredsBatch(entries, { sync = true } = {}) {
+    if (!Array.isArray(entries)) throw new Error('Daftar kredensial peserta didik tidak valid.');
+    const incomingMap = new Map();
+    const usedUsers = new Map();
+
+    for (const row of entries) {
+      const s = student(row?.id);
+      if (!s) continue;
+      const portalUser = String(row.portalUser ?? '').trim();
+      const kodeAkses = String(row.kodeAkses ?? '').trim();
+      if (portalUser) {
+        if (!/^[a-zA-Z0-9._-]{3,32}$/.test(portalUser) || !/[a-zA-Z]/.test(portalUser)) {
+          throw new Error(`Username "${portalUser}" untuk ${s.nama} harus terdiri atas 3–32 karakter (memuat huruf; boleh huruf, angka, titik, garis bawah, atau tanda hubung).`);
+        }
+        const low = portalUser.toLowerCase();
+        if (usedUsers.has(low)) {
+          throw new Error(`Username "${portalUser}" dipakai ganda (${usedUsers.get(low)} dan ${s.nama}).`);
+        }
+        usedUsers.set(low, s.nama);
+      }
+      if (kodeAkses && (kodeAkses.length < 4 || kodeAkses.length > 16)) {
+        throw new Error(`Kata sandi / kode akses untuk ${s.nama} harus terdiri atas 4–16 karakter (atau kosongkan untuk memakai 4 digit terakhir NISN).`);
+      }
+      incomingMap.set(s.id, { portalUser, kodeAkses });
+    }
+
+    // Pastikan username baru tidak bertabrakan dengan siswa lain di luar batch (misal yang berstatus Pindah)
+    db.students.forEach((s) => {
+      if (incomingMap.has(s.id)) return;
+      const low = String(s.portalUser || '').trim().toLowerCase();
+      if (low && usedUsers.has(low)) {
+        throw new Error(`Username "${s.portalUser}" sudah terdaftar pada ${s.nama}.`);
+      }
+    });
+
+    let updated = 0;
+    incomingMap.forEach((vals, id) => {
+      const s = student(id);
+      if (s && (s.portalUser !== vals.portalUser || s.kodeAkses !== vals.kodeAkses)) {
+        s.portalUser = vals.portalUser;
+        s.kodeAkses = vals.kodeAkses;
+        updated++;
+      }
+    });
+    save({ sync });
+    return { updated, total: incomingMap.size };
   }
 
   function importStudentsBatch(rows, { updateExisting = true } = {}) {
@@ -886,7 +948,33 @@ TW.DB = (() => {
     const qs = `${sep}action=syncDown${sTok ? `&sessionToken=${encodeURIComponent(sTok)}` : ''}${tok ? `&token=${encodeURIComponent(tok)}` : ''}`;
     const syncCheck = await fetch(`${url}${qs}`, { method: 'GET', redirect: 'follow', cache: 'no-store' }).then((r) => r.json());
     if (syncCheck.ok === false) throw new Error(syncCheck.error || 'Otorisasi server gagal.');
-    return { ok: true, version: postJson.version || getJson.version || '2.3', hasToken: !!getJson.hasToken };
+    const remoteStudents = Array.isArray(syncCheck?.sheets?.students?.rows) ? syncCheck.sheets.students.rows.length : 0;
+    return {
+      ok: true,
+      version: postJson.version || getJson.version || '2.3',
+      hasToken: !!getJson.hasToken,
+      supportsPortalUser: !!(postJson.supportsPortalUser || getJson.supportsPortalUser),
+      remoteStudents,
+    };
+  }
+
+  async function checkServerCapabilities(url = settings?.apiUrl || C.GAS_WEB_APP_URL) {
+    if (!url || url.includes('/dev')) return { ok: false };
+    const sep = url.includes('?') ? '&' : '?';
+    try {
+      const res = await fetch(`${url}${sep}action=ping`, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+      if (!res.ok) return { ok: false, status: res.status };
+      const json = await res.json();
+      if (!json || json.app !== 'TerasWali') return { ok: false };
+      return {
+        ok: true,
+        version: json.version || '2.2',
+        serverAuth: !!json.serverAuth,
+        supportsPortalUser: !!json.supportsPortalUser,
+      };
+    } catch (_) {
+      return { ok: false };
+    }
   }
 
   async function syncToGoogleSheets(url = settings?.apiUrl || C.GAS_WEB_APP_URL, tokenOverride = null) {
@@ -955,12 +1043,40 @@ TW.DB = (() => {
   async function authenticateStudent(identifier, secret) {
     const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
     if (url) {
-      const json = await postGAS(url, {
-        app: C.APP_NAME || 'TerasWali',
-        action: 'studentAuth',
-        identifier,
-        secret,
-      });
+      let json = null;
+      try {
+        json = await postGAS(url, {
+          app: C.APP_NAME || 'TerasWali',
+          action: 'studentAuth',
+          identifier,
+          secret,
+        });
+      } catch (err) {
+        const msg = String(err?.message || '');
+        if (/tidak sesuai/i.test(msg)) {
+          // Cadangan kompatibilitas: bila server Apps Script belum di-deploy ulang ke v2.3.3 namun perangkat ini mengenal portalUser, coba verifikasi ke server memakai NISN 10 digit siswa tersebut
+          const identLow = String(identifier || '').trim().toLowerCase();
+          const localByUser = identLow
+            ? activeStudents().find((s) => String(s.portalUser || '').trim().toLowerCase() === identLow)
+            : null;
+          if (localByUser && localByUser.nisn && localByUser.nisn !== String(identifier || '').trim()) {
+            try {
+              json = await postGAS(url, {
+                app: C.APP_NAME || 'TerasWali',
+                action: 'studentAuth',
+                identifier: localByUser.nisn,
+                secret,
+              });
+            } catch (_) {
+              json = null;
+            }
+          }
+          if (!json && verifyLocalStudentLogin(identifier, secret)) {
+            throw new Error('Akun cocok pada perangkat ini, namun belum tersinkron atau skrip server masih versi lama. Masuk sebagai Wali Kelas → Pengaturan Sistem → Akun & Koneksi Server → klik "Simpan & Sinkronkan Akun Siswa", serta pastikan Code.gs terbaru telah di-deploy ulang (Manage deployments → New version).');
+          }
+        }
+        if (!json) throw err;
+      }
       if (json.meta) applyPublicMeta(json.meta);
       return {
         ok: true,
@@ -978,12 +1094,53 @@ TW.DB = (() => {
       mode: 'local',
       studentToken: '',
       student: {
-        id: s.id, nisn: s.nisn, nama: s.nama, gender: s.gender,
+        id: s.id, nisn: s.nisn, portalUser: s.portalUser || '', nama: s.nama, gender: s.gender,
         tempatLahir: s.tempatLahir, tanggalLahir: s.tanggalLahir, status: s.status,
       },
       attendance: byStudent('attendance', s.id),
       curhat: byStudent('curhatInbox', s.id).filter((c) => !c.isAnonim),
     };
+  }
+
+  async function probeStudentPortal(identifier, secret) {
+    const url = settings?.apiUrl || C.GAS_WEB_APP_URL;
+    const localStudent = verifyLocalStudentLogin(identifier, secret);
+    if (!url) {
+      return {
+        hasUrl: false,
+        localStudent,
+        remoteOk: !!localStudent,
+        remoteStudent: localStudent,
+        remoteError: localStudent ? '' : 'Identitas peserta didik atau kata sandi lokal tidak sesuai.',
+      };
+    }
+    try {
+      const json = await postGAS(url, {
+        app: C.APP_NAME || 'TerasWali',
+        action: 'studentAuth',
+        identifier,
+        secret,
+      });
+      return {
+        hasUrl: true,
+        localStudent,
+        remoteOk: true,
+        remoteStudent: json.student,
+        remoteError: '',
+        supportsPortalUser: true,
+      };
+    } catch (err) {
+      const cap = await checkServerCapabilities(url);
+      return {
+        hasUrl: true,
+        localStudent,
+        remoteOk: false,
+        remoteStudent: null,
+        remoteError: err.message || 'Autentikasi server gagal.',
+        supportsPortalUser: cap.ok ? !!cap.supportsPortalUser : null,
+        serverVersion: cap.ok ? cap.version : '',
+      };
+    }
   }
 
   async function refreshStudentPortal(studentToken) {
@@ -1029,12 +1186,12 @@ TW.DB = (() => {
   return {
     SCHEMA, TABLES, ENUMS, load, save, getSettings, saveSettings,
     authenticateAdmin, updateAdminCredentials, logoutAdminSession, verifyLocalAdminLogin,
-    verifyLocalStudentLogin, authenticateStudent, refreshStudentPortal, submitStudentCurhat,
-    syncPublicMeta, testConnection,
+    verifyLocalStudentLogin, authenticateStudent, refreshStudentPortal, submitStudentCurhat, probeStudentPortal,
+    syncPublicMeta, testConnection, checkServerCapabilities,
     all, byId, student, activeStudents, byStudent,
     mentee, activeMentees, byMentee, addMentee, updateMentee, setMenteeStatus,
     insert, update, remove, removeProgram, upsertAttendance, saveAttendanceBatch,
-    addStudent, updateStudent, importStudentsBatch, setStudentStatus,
+    addStudent, updateStudent, updateStudentPortalCredsBatch, importStudentsBatch, setStudentStatus,
     exportJSON, importJSON, reset, toSheetsPayload, syncToGoogleSheets, syncFromGoogleSheets,
   };
 })();
