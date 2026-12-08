@@ -1,25 +1,30 @@
 /**
- * TerasWali v2.2 — Backend Google Apps Script (Action-Based & Merge-Safe Web App)
+ * TerasWali v2.3 — Layanan Backend Google Apps Script
  *
- * Cara pakai:
- * 1. Buka Google Sheets baru → Extensions → Apps Script → tempel seluruh kode ini.
- * 2. (Opsional) Isi SECRET_TOKEN di bawah dan samakan nilainya di menu Pengaturan → Akun & Koneksi.
- * 3. Deploy → New deployment → Web app.
+ * Prosedur Pemasangan:
+ * 1. Buka Google Sheets → Ekstensi → Apps Script → salin seluruh kode ini.
+ * 2. (Opsional) Isi SECRET_TOKEN apabila memerlukan kunci tambahan selain sesi login server.
+ * 3. Deploy → New deployment → Web app:
  *    - Execute as: Me
  *    - Who has access: Anyone
- * 4. Salin URL "/exec" ke menu Pengaturan → Akun & Koneksi (atau GAS_WEB_APP_URL di js/config.js).
+ * 4. Salin URL "/exec" ke menu Pengaturan → Akun & Koneksi atau js/config.js.
  *
- * Keunggulan Arsitektur v2.2:
- * - Dilengkapi LockService untuk mencegah bentrok tulis (race condition) antara Guru & Siswa.
- * - `publicMeta`: hanya mengirim identitas publik sekolah/tema ke layar login (tanpa data siswa/PIN).
- * - `studentAuth`: verifikasi login siswa di server & hanya mengembalikan data milik siswa tersebut.
- * - `submitCurhat`: menambah 1 baris ke tab `curhatInbox` tanpa menimpa data lain.
- * - `syncUp`: menggabungkan (merge) `curhatInbox` dari siswa & menghormati `deletedIds`, serta menyimpan identitas sekolah di tab `_meta`.
+ * Fitur Keamanan & Sinkronisasi v2.3:
+ * - Autentikasi administrator diproses di server (PropertiesService + SHA-256 + Lockout).
+ * - Token sesi berbatas waktu (CacheService, 6 jam) melindungi akses baca/tulis spreadsheet.
+ * - `publicMeta`: hanya mengirimkan identitas publik satuan pendidikan untuk halaman login.
+ * - `studentAuth` & `studentRefresh`: verifikasi peserta didik di server dan isolasi data pribadi.
+ * - `submitCurhat`: penambahan baris aman tanpa menimpa tabel lain, dilengkapi LockService.
+ * - `syncUp`: penggabungan pesan konseling masuk serta penghapusan selektif berbasis `deletedIds`.
  */
 
 var SECRET_TOKEN = '';
+var INITIAL_ADMIN_USER = 'walikelas';
+var INITIAL_ADMIN_PASS = '1234';
+
 var META_SHEET = '_meta';
-var TEXT_COLUMNS = ['nisn', 'waOrtu', 'tanggal', 'tanggalLahir', 'kodeAkses'];
+var TEXT_COLUMNS = ['nisn', 'waOrtu', 'tanggal', 'tanggalLahir', 'kodeAkses', 'portalUser'];
+var SESSION_TTL_SEC = 21600; // 6 jam
 
 var PUBLIC_META_KEYS = [
   'instansi', 'sekolah', 'npsn', 'alamatSekolah', 'kelas', 'tahunAjaran',
@@ -35,14 +40,14 @@ function doGet(e) {
     var ss = SpreadsheetApp.getActiveSpreadsheet();
 
     if (action === 'ping') {
-      return json({ ok: true, app: 'TerasWali', version: '2.2', method: 'GET', hasToken: !!SECRET_TOKEN });
+      return json({ ok: true, app: 'TerasWali', version: '2.3.3', method: 'GET', hasToken: !!SECRET_TOKEN, serverAuth: true, supportsPortalUser: true });
     }
 
     if (action === 'publicMeta') {
       return json({ ok: true, app: 'TerasWali', meta: readPublicMeta_(ss) });
     }
 
-    assertToken_(params.token);
+    assertAuthorized_(params.sessionToken, params.token);
     var out = readAllSheets_(ss);
     return json({ ok: true, app: 'TerasWali', sheets: out.sheets, meta: out.meta });
   } catch (err) {
@@ -53,23 +58,41 @@ function doGet(e) {
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
-    if (!e || !e.postData || !e.postData.contents) throw new Error('Payload kosong.');
+    if (!e || !e.postData || !e.postData.contents) throw new Error('Muatan permintaan kosong.');
     var payload = JSON.parse(e.postData.contents);
-    if (payload.app !== 'TerasWali') throw new Error('Aplikasi tidak dikenali.');
+    if (payload.app !== 'TerasWali') throw new Error('Identitas aplikasi tidak sesuai.');
 
     var action = payload.action || 'syncUp';
     var ss = SpreadsheetApp.getActiveSpreadsheet();
 
     if (action === 'ping') {
-      return json({ ok: true, app: 'TerasWali', version: '2.2', method: 'POST', hasToken: !!SECRET_TOKEN });
+      return json({ ok: true, app: 'TerasWali', version: '2.3.3', method: 'POST', hasToken: !!SECRET_TOKEN, serverAuth: true, supportsPortalUser: true });
     }
 
     if (action === 'publicMeta') {
       return json({ ok: true, app: 'TerasWali', meta: readPublicMeta_(ss) });
     }
 
+    if (action === 'adminAuth') {
+      return json(handleAdminAuth_(payload));
+    }
+
+    if (action === 'adminLogout') {
+      invalidateAdminSession_(payload.sessionToken);
+      return json({ ok: true });
+    }
+
+    if (action === 'adminUpdateAuth') {
+      assertAuthorized_(payload.sessionToken, payload.token);
+      return json(handleAdminUpdateAuth_(payload));
+    }
+
     if (action === 'studentAuth') {
       return json(handleStudentAuth_(ss, payload));
+    }
+
+    if (action === 'studentRefresh') {
+      return json(handleStudentRefresh_(ss, payload));
     }
 
     lock.waitLock(15000);
@@ -79,11 +102,11 @@ function doPost(e) {
     }
 
     if (action === 'syncUp') {
-      assertToken_(payload.token);
+      assertAuthorized_(payload.sessionToken, payload.token);
       return json(handleSyncUp_(ss, payload));
     }
 
-    throw new Error('Aksi tidak dikenali: ' + action);
+    throw new Error('Permintaan tidak dikenali: ' + action);
   } catch (err) {
     return json({ ok: false, error: cleanErr_(err) });
   } finally {
@@ -91,30 +114,136 @@ function doPost(e) {
   }
 }
 
-/* ======================== HANDLERS ======================== */
+/* ======================== AUTENTIKASI SERVER ======================== */
+
+function ensureAdminCreds_() {
+  var props = PropertiesService.getScriptProperties();
+  var user = props.getProperty('TW_ADMIN_USER');
+  var salt = props.getProperty('TW_ADMIN_SALT');
+  var hash = props.getProperty('TW_ADMIN_HASH');
+  if (!user || !salt || !hash) {
+    user = INITIAL_ADMIN_USER;
+    salt = Utilities.getUuid().replace(/-/g, '');
+    hash = sha256Hex_(salt + ':' + INITIAL_ADMIN_PASS);
+    props.setProperties({
+      TW_ADMIN_USER: user,
+      TW_ADMIN_SALT: salt,
+      TW_ADMIN_HASH: hash
+    });
+  }
+  return { user: user, salt: salt, hash: hash };
+}
+
+function handleAdminAuth_(payload) {
+  checkRateLimit_('admin');
+  var u = String(payload.username || '').trim().toLowerCase();
+  var p = String(payload.password || '');
+  if (!u || !p) throw new Error('Nama pengguna dan kata sandi wajib diisi.');
+
+  var creds = ensureAdminCreds_();
+  var candidateHash = sha256Hex_(creds.salt + ':' + p);
+  if (u !== creds.user.toLowerCase() || candidateHash !== creds.hash) {
+    recordRateFail_('admin');
+    throw new Error('Nama pengguna atau kata sandi tidak sesuai.');
+  }
+
+  resetRateLimit_('admin');
+  var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  CacheService.getScriptCache().put('tw_adm_' + token, creds.user, SESSION_TTL_SEC);
+
+  var isDefaultPass = (p === INITIAL_ADMIN_PASS && creds.user.toLowerCase() === INITIAL_ADMIN_USER.toLowerCase());
+  return {
+    ok: true,
+    sessionToken: token,
+    username: creds.user,
+    isDefaultPassword: isDefaultPass
+  };
+}
+
+function handleAdminUpdateAuth_(payload) {
+  var creds = ensureAdminCreds_();
+  var curPass = String(payload.currentPassword || '');
+  if (!curPass || sha256Hex_(creds.salt + ':' + curPass) !== creds.hash) {
+    throw new Error('Kata sandi saat ini tidak sesuai.');
+  }
+
+  var nextUser = String(payload.newUsername || creds.user).trim();
+  if (!/^[a-zA-Z0-9._-]{3,32}$/.test(nextUser)) {
+    throw new Error('Nama pengguna harus terdiri atas 3–32 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).');
+  }
+
+  var props = PropertiesService.getScriptProperties();
+  var updates = { TW_ADMIN_USER: nextUser };
+
+  if (payload.newPassword !== undefined && payload.newPassword !== '') {
+    var nextPass = String(payload.newPassword);
+    if (nextPass.length < 4 || nextPass.length > 32) {
+      throw new Error('Kata sandi baru harus terdiri atas 4–32 karakter.');
+    }
+    var newSalt = Utilities.getUuid().replace(/-/g, '');
+    updates.TW_ADMIN_SALT = newSalt;
+    updates.TW_ADMIN_HASH = sha256Hex_(newSalt + ':' + nextPass);
+  }
+
+  props.setProperties(updates);
+  return { ok: true, username: nextUser };
+}
+
+function assertAuthorized_(sessionToken, legacyToken) {
+  var st = String(sessionToken || '').trim();
+  if (st) {
+    var cache = CacheService.getScriptCache();
+    var activeUser = cache.get('tw_adm_' + st);
+    if (activeUser) {
+      cache.put('tw_adm_' + st, activeUser, SESSION_TTL_SEC);
+      return;
+    }
+  }
+  if (SECRET_TOKEN && String(legacyToken || '').trim() === String(SECRET_TOKEN)) {
+    return;
+  }
+  throw new Error('AUTH_REQUIRED: Sesi administrator tidak valid atau telah berakhir. Silakan masuk kembali.');
+}
+
+function invalidateAdminSession_(sessionToken) {
+  var st = String(sessionToken || '').trim();
+  if (st) CacheService.getScriptCache().remove('tw_adm_' + st);
+}
+
+/* ======================== LAYANAN PESERTA DIDIK ======================== */
 
 function handleStudentAuth_(ss, payload) {
   var ident = String(payload.identifier || '').trim();
   var secret = String(payload.secret || '').trim();
-  if (!ident || !secret) throw new Error('Username dan kode akses wajib diisi.');
+  if (!ident || !secret) throw new Error('Identitas dan kode akses wajib diisi.');
 
   var students = readTableObjects_(ss, 'students');
-  if (!students.length) throw new Error('Data kelas belum tersedia di server.');
+  if (!students.length) {
+    throw new Error('Data peserta didik belum tersedia pada server. Wali Kelas perlu masuk terlebih dahulu lalu menekan "Simpan Data ke Server" di menu Pengaturan → Akun & Koneksi Server.');
+  }
 
   var identDigits = ident.replace(/\D/g, '');
   var identLower = ident.toLowerCase().replace(/\s+/g, ' ');
+  var hasLetters = /[a-zA-Z]/.test(ident);
+  var identNisn = (!hasLetters && identDigits.length >= 7 && identDigits.length <= 10)
+    ? normalizeNisn_(identDigits)
+    : '';
+
+  var rlKey = 'siswa_' + sha256Hex_(identLower.slice(0, 64) || 'anon').slice(0, 16);
+  checkRateLimit_(rlKey);
 
   var matched = null;
   for (var i = 0; i < students.length; i++) {
     var s = students[i];
-    if (s.status !== 'Aktif') continue;
-    var sNisn = String(s.nisn || '').replace(/\D/g, '');
-    if (sNisn && sNisn.length < 10) sNisn = ('0000000000' + sNisn).slice(-10);
+    if (String(s.status || '').trim().toLowerCase() !== 'aktif') continue;
+    var sUser = String(s.portalUser || '').trim().toLowerCase();
+    var sNisn = normalizeNisn_(s.nisn);
     var sNama = String(s.nama || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    var byNisn = identDigits.length === 10 && sNisn === identDigits;
+    var byPortalUser = !!sUser && identLower === sUser;
+    var byNisn = !!identNisn && sNisn === identNisn;
     var byNama = sNama === identLower;
-    if (byNisn || byNama) {
-      var expected = String(s.kodeAkses || '').trim() || sNisn.slice(-4);
+    if (byPortalUser || byNisn || byNama) {
+      var expected = String(s.kodeAkses || '').trim() || (sNisn.length >= 4 ? sNisn.slice(-4) : '');
       if (expected && secret === expected) {
         matched = s;
         matched.nisn = sNisn;
@@ -123,12 +252,45 @@ function handleStudentAuth_(ss, payload) {
     }
   }
 
-  if (!matched) throw new Error('Username siswa atau kode akses tidak sesuai.');
+  if (!matched) {
+    recordRateFail_(rlKey);
+    throw new Error('Identitas peserta didik atau kode akses tidak sesuai.');
+  }
 
+  resetRateLimit_(rlKey);
+  var stToken = Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put('tw_stu_' + stToken, String(matched.id), SESSION_TTL_SEC);
+
+  var bundle = buildStudentPortalData_(ss, matched);
+  bundle.studentToken = stToken;
+  return bundle;
+}
+
+function handleStudentRefresh_(ss, payload) {
+  var stToken = String(payload.studentToken || '').trim();
+  if (!stToken) throw new Error('Sesi peserta didik telah berakhir. Silakan masuk kembali.');
+  var cache = CacheService.getScriptCache();
+  var studentId = cache.get('tw_stu_' + stToken);
+  if (!studentId) throw new Error('Sesi peserta didik telah berakhir. Silakan masuk kembali.');
+  cache.put('tw_stu_' + stToken, studentId, SESSION_TTL_SEC);
+
+  var students = readTableObjects_(ss, 'students');
+  var matched = null;
+  for (var i = 0; i < students.length; i++) {
+    if (String(students[i].id || '').trim() === String(studentId) && String(students[i].status || '').trim().toLowerCase() === 'aktif') {
+      matched = students[i];
+      matched.nisn = normalizeNisn_(matched.nisn);
+      break;
+    }
+  }
+  if (!matched) throw new Error('Data peserta didik tidak ditemukan atau berstatus nonaktif.');
+  return buildStudentPortalData_(ss, matched);
+}
+
+function buildStudentPortalData_(ss, matched) {
   var att = readTableObjects_(ss, 'attendance').filter(function (a) {
     return String(a.studentId) === String(matched.id);
   });
-
   var myCurhat = readTableObjects_(ss, 'curhatInbox').filter(function (c) {
     var anon = c.isAnonim === true || String(c.isAnonim).toLowerCase() === 'true';
     return !anon && String(c.studentId) === String(matched.id);
@@ -139,6 +301,7 @@ function handleStudentAuth_(ss, payload) {
     student: {
       id: matched.id,
       nisn: matched.nisn,
+      portalUser: String(matched.portalUser || '').trim(),
       nama: matched.nama,
       gender: matched.gender,
       tempatLahir: matched.tempatLahir || '',
@@ -153,12 +316,21 @@ function handleStudentAuth_(ss, payload) {
 
 function handleSubmitCurhat_(ss, payload) {
   var rec = payload.record;
-  if (!rec || !rec.id || !rec.topik || !rec.pesan) throw new Error('Data pesan curhat tidak lengkap.');
+  if (!rec || !rec.id || !rec.topik || !rec.pesan) throw new Error('Data laporan konseling tidak lengkap.');
 
   var isAnon = rec.isAnonim === true || String(rec.isAnonim).toLowerCase() === 'true';
+  var sid = '';
+  if (!isAnon) {
+    var stToken = String(payload.studentToken || '').trim();
+    var verifiedId = stToken ? CacheService.getScriptCache().get('tw_stu_' + stToken) : null;
+    if (!verifiedId || String(verifiedId) !== String(rec.studentId || '')) {
+      throw new Error('Sesi peserta didik tidak valid. Silakan masuk kembali sebelum mengirim pesan.');
+    }
+    sid = String(verifiedId);
+  }
+
   var headers = ['id', 'tanggal', 'studentId', 'isAnonim', 'topik', 'pesan', 'status', 'catatanSolusi'];
   var sh = ss.getSheetByName('curhatInbox');
-
   if (!sh) {
     sh = ss.insertSheet('curhatInbox');
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
@@ -169,13 +341,12 @@ function handleSubmitCurhat_(ss, payload) {
   }
 
   var nextRow = sh.getLastRow() + 1;
-  var tanggalCell = sh.getRange(nextRow, 2, 1, 1);
-  tanggalCell.setNumberFormat('@');
+  sh.getRange(nextRow, 2, 1, 1).setNumberFormat('@');
 
   var rowValues = [
     String(rec.id),
     String(rec.tanggal || new Date().toISOString().slice(0, 10)),
-    isAnon ? '' : String(rec.studentId || ''),
+    sid,
     isAnon ? 'true' : 'false',
     String(rec.topik).slice(0, 100),
     String(rec.pesan).slice(0, 2000),
@@ -188,7 +359,7 @@ function handleSubmitCurhat_(ss, payload) {
 }
 
 function handleSyncUp_(ss, payload) {
-  if (!payload.sheets) throw new Error('Data tabel tidak ditemukan pada payload.');
+  if (!payload.sheets) throw new Error('Data tabel tidak ditemukan pada muatan permintaan.');
   var deletedSet = {};
   if (Array.isArray(payload.deletedIds)) {
     payload.deletedIds.forEach(function (id) { if (id) deletedSet[String(id)] = true; });
@@ -203,7 +374,6 @@ function handleSyncUp_(ss, payload) {
 
     var rowsToWrite = incoming.rows || [];
 
-    // Merge cerdas curhatInbox agar kiriman curhat siswa dari perangkat lain tidak tertimpa
     if (name === 'curhatInbox') {
       var existingObjs = readTableObjects_(ss, 'curhatInbox');
       var incomingMap = {};
@@ -243,12 +413,56 @@ function handleSyncUp_(ss, payload) {
   };
 }
 
-/* ======================== HELPERS ======================== */
+/* ======================== FUNGSI BANTU ======================== */
 
-function assertToken_(clientToken) {
-  if (SECRET_TOKEN && String(clientToken || '') !== String(SECRET_TOKEN)) {
-    throw new Error('Token sinkronisasi tidak valid. Periksa Pengaturan → Akun & Koneksi.');
+function checkRateLimit_(kind) {
+  var raw = CacheService.getScriptCache().get('tw_rl_' + kind);
+  if (!raw) return;
+  try {
+    var st = JSON.parse(raw);
+    if (st.until && Date.now() < st.until) {
+      var sec = Math.ceil((st.until - Date.now()) / 1000);
+      throw new Error('Terlalu banyak percobaan masuk yang gagal. Silakan coba kembali dalam ' + sec + ' detik.');
+    }
+  } catch (e) {
+    if (String(e.message || e).indexOf('Terlalu banyak') !== -1) throw e;
   }
+}
+
+function recordRateFail_(kind) {
+  var cache = CacheService.getScriptCache();
+  var key = 'tw_rl_' + kind;
+  var st = { n: 0, until: 0 };
+  try {
+    var raw = cache.get(key);
+    if (raw) st = JSON.parse(raw);
+  } catch (_) {}
+  st.n = (st.n || 0) + 1;
+  if (st.n >= 5) {
+    st.until = Date.now() + 30000;
+    st.n = 0;
+  }
+  cache.put(key, JSON.stringify(st), 120);
+}
+
+function resetRateLimit_(kind) {
+  CacheService.getScriptCache().remove('tw_rl_' + kind);
+}
+
+function sha256Hex_(input) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(input), Utilities.Charset.UTF_8);
+  var hex = '';
+  for (var i = 0; i < bytes.length; i++) {
+    var b = bytes[i] < 0 ? bytes[i] + 256 : bytes[i];
+    hex += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return hex;
+}
+
+function normalizeNisn_(val) {
+  var d = String(val || '').replace(/\D/g, '');
+  if (d && d.length < 10) d = ('0000000000' + d).slice(-10);
+  return d;
 }
 
 function writeSheetSnapshot_(ss, name, headers, rows) {
@@ -287,7 +501,7 @@ function readTableObjects_(ss, name) {
   var list = [];
   for (var i = 1; i < v.length; i++) {
     var obj = rowToObj_(headers, v[i]);
-    if (obj.id) list.push(obj);
+    if (String(obj.id || '').trim()) list.push(obj);
   }
   return list;
 }
@@ -295,7 +509,8 @@ function readTableObjects_(ss, name) {
 function rowToObj_(headers, row) {
   var obj = {};
   for (var j = 0; j < headers.length; j++) {
-    obj[headers[j]] = row[j] !== undefined ? row[j] : '';
+    var key = String(headers[j] || '').trim();
+    if (key) obj[key] = row[j] !== undefined ? row[j] : '';
   }
   return obj;
 }
