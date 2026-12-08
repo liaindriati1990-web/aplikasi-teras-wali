@@ -509,6 +509,8 @@ TW.Views.settings = {
             </div>
 
             <div class="space-y-4 p-5">
+              <div id="sp-server-cap" class="hidden rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed"></div>
+
               <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs leading-relaxed text-slate-600">
                 <b>Cara Masuk Peserta Didik:</b> Pada layar Portal Siswa, peserta didik dapat masuk memakai <b>Username Kustom</b> (opsional bila diisi), <b>NISN</b>, atau <b>Nama Lengkap</b>. Apabila kolom kata sandi dikosongkan, sistem otomatis memakai <b>4 digit terakhir NISN</b> masing-masing peserta didik.
               </div>
@@ -543,7 +545,7 @@ TW.Views.settings = {
                       <th>Nama Peserta Didik &amp; NISN</th>
                       <th>Username Kustom (Opsional)</th>
                       <th>Kata Sandi / Kode Akses</th>
-                      <th>Keterangan Masuk</th>
+                      <th>Sandi Aktif &amp; Uji</th>
                     </tr>
                   </thead>
                   <tbody id="sp-tbody"></tbody>
@@ -621,7 +623,10 @@ TW.Views.settings = {
         tbody.innerHTML = filtered.length ? filtered.map((s, idx) => {
           const d = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
           const defCode = s.nisn ? s.nisn.slice(-4) : '';
-          const effCode = d.kodeAkses ? 'Sandi Kustom' : `Default: 4 digit akhir NISN (${esc(defCode)})`;
+          const cleanCustom = String(d.kodeAkses || '').trim();
+          const effLabel = cleanCustom
+            ? (showAllPasswords ? `Sandi: ${esc(cleanCustom)}` : `Sandi Kustom (${cleanCustom.length} krk)`)
+            : `Default: ${esc(defCode)}`;
           return `
             <tr data-sid="${esc(s.id)}">
               <td class="text-center font-mono text-xs text-slate-400">${idx + 1}</td>
@@ -637,12 +642,34 @@ TW.Views.settings = {
                 <input type="${showAllPasswords ? 'text' : 'password'}" data-sp-field="kodeAkses" data-sid="${esc(s.id)}" maxlength="16"
                   class="input font-mono text-xs" placeholder="Kosong = ${esc(defCode)}" value="${esc(d.kodeAkses)}">
               </td>
-              <td class="whitespace-nowrap text-xs text-slate-600" data-sp-hint="${esc(s.id)}">${effCode}</td>
+              <td class="whitespace-nowrap">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-xs text-slate-600" data-sp-hint="${esc(s.id)}">${effLabel}</span>
+                  <button type="button" class="btn btn-ghost btn-sm" data-sp-probe-sid="${esc(s.id)}" title="Uji login akun peserta didik ini">Uji</button>
+                </div>
+              </td>
             </tr>`;
         }).join('') : `<tr><td colspan="5">${TW.UI.empty('users', 'Tidak ditemukan peserta didik aktif yang sesuai dengan pencarian.')}</td></tr>`;
       };
 
       drawPortalTable();
+
+      if (isCloud && typeof DB.checkServerCapabilities === 'function') {
+        const capUrl = cfg.apiUrl || TW.Config?.GAS_WEB_APP_URL;
+        DB.checkServerCapabilities(capUrl).then((cap) => {
+          const capEl = pane.querySelector('#sp-server-cap');
+          if (!capEl || !cap.ok) return;
+          if (!cap.supportsPortalUser) {
+            capEl.className = 'rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950';
+            capEl.innerHTML = `<b>Pembaruan Skrip Server Diperlukan (Saat Ini v${esc(cap.version)}):</b> Server Google Apps Script Anda belum di-deploy dengan kode terbaru v2.3.3, sehingga login memakai <b>Username Kustom</b> (seperti <span class="font-mono">namadepan.4digit</span>) dari perangkat peserta didik akan ditolak oleh server. Buka Google Sheets → <b>Ekstensi → Apps Script</b>, tempel seluruh isi terbaru <span class="font-mono">apps-script/Code.gs</span>, lalu pilih <b>Deploy → Manage deployments → ikon Edit (pensil) → Version: New version → Deploy</b>.`;
+            capEl.classList.remove('hidden');
+          } else {
+            capEl.className = 'rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2 text-xs font-medium text-emerald-900';
+            capEl.innerHTML = `<b>Status Skrip Server:</b> Layanan Google Apps Script <b>v${esc(cap.version)}</b> aktif dan mendukung penuh login menggunakan Username Kustom, NISN, maupun Nama Lengkap.`;
+            capEl.classList.remove('hidden');
+          }
+        }).catch(() => {});
+      }
 
       pane.querySelector('#sp-q')?.addEventListener('input', (e) => {
         portalQuery = e.target.value;
@@ -662,9 +689,28 @@ TW.Views.settings = {
           const s = studentsList.find((x) => x.id === sid);
           const hint = pane.querySelector(`[data-sp-hint="${CSS.escape(sid)}"]`);
           if (hint && s) {
-            hint.textContent = cur.kodeAkses.trim() ? 'Sandi Kustom' : `Default: 4 digit akhir NISN (${s.nisn.slice(-4)})`;
+            const cleanCustom = cur.kodeAkses.trim();
+            hint.textContent = cleanCustom
+              ? (showAllPasswords ? `Sandi: ${cleanCustom}` : `Sandi Kustom (${cleanCustom.length} krk)`)
+              : `Default: ${s.nisn.slice(-4)}`;
           }
         }
+      });
+
+      pane.querySelector('#sp-tbody')?.addEventListener('click', (e) => {
+        const probeBtn = e.target.closest('[data-sp-probe-sid]');
+        if (!probeBtn) return;
+        const sid = probeBtn.dataset.spProbeSid;
+        const s = studentsList.find((x) => x.id === sid);
+        if (!s) return;
+        const d = draftCreds.get(sid) || { portalUser: '', kodeAkses: '' };
+        const identVal = String(d.portalUser || '').trim() || s.nisn;
+        const passVal = String(d.kodeAkses || '').trim() || s.nisn.slice(-4);
+        const uInp = pane.querySelector('#sp-test-user');
+        const pInp = pane.querySelector('#sp-test-pass');
+        if (uInp) uInp.value = identVal;
+        if (pInp) pInp.value = passVal;
+        runStudentProbe();
       });
 
       pane.querySelector('#sp-toggle-vis')?.addEventListener('click', () => {
@@ -692,6 +738,8 @@ TW.Views.settings = {
           cur.kodeAkses = val;
           draftCreds.set(s.id, cur);
         });
+        const bulkInp = pane.querySelector('#sp-bulk-pass');
+        if (bulkInp) bulkInp.value = '';
         showAllPasswords = true;
         pane.querySelector('#sp-toggle-vis').innerHTML = `${icon('eye-off', 'h-3.5 w-3.5')} Sembunyikan Sandi`;
         markPortalDirty(true);
@@ -777,12 +825,96 @@ TW.Views.settings = {
         TW.UI.toast('Seluruh kata sandi diatur ke bawaan 4 digit NISN. Klik Simpan untuk menerapkan.');
       });
 
+      const promptAdminReauth = () => new Promise((resolve) => {
+        let settled = false;
+        const finish = (v) => { if (!settled) { settled = true; resolve(v); } };
+        const curSess = TW.Auth?.getSession?.() || {};
+        const curUser = curSess.username || DB.getSettings().username || '';
+        const m = TW.UI.modal({
+          title: 'Verifikasi Ulang Sesi Wali Kelas',
+          size: 'max-w-sm',
+          headerCls: 'band-amber',
+          body: `
+            <form id="reauth-f" class="space-y-3" autocomplete="off">
+              <p class="text-xs leading-relaxed text-slate-600">Sesi server Google Apps Script telah berakhir atau belum terotorisasi. Masukkan kata sandi Wali Kelas untuk melanjutkan pengiriman data ke Google Sheets.</p>
+              <div>
+                <label class="label" for="ra-u">Nama Pengguna Wali Kelas</label>
+                <input class="input font-mono text-xs" id="ra-u" name="username" value="${esc(curUser)}" required>
+              </div>
+              <div>
+                <label class="label" for="ra-p">Kata Sandi Wali Kelas</label>
+                <input class="input font-mono text-xs" id="ra-p" name="password" type="password" placeholder="Masukkan kata sandi" required>
+              </div>
+              <p id="ra-err" class="hidden rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700"></p>
+            </form>`,
+          footer: `<button type="button" class="btn btn-ghost" data-close>Batal</button>
+                   <button type="submit" form="reauth-f" class="btn btn-primary" id="ra-btn">Verifikasi &amp; Sinkronkan</button>`,
+          onClose: () => finish(false),
+        });
+        m.$('#reauth-f').addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const btn = m.$('#ra-btn');
+          const er = m.$('#ra-err');
+          er.classList.add('hidden');
+          btn.disabled = true;
+          try {
+            const res = await DB.authenticateAdmin(m.$('#ra-u').value.trim(), m.$('#ra-p').value);
+            TW.Auth.setSession({ role: 'admin', username: res.username, mode: res.mode, adminToken: res.adminToken || '' });
+            finish(true);
+            m.close();
+          } catch (ex) {
+            er.textContent = ex.message || 'Kata sandi tidak sesuai.';
+            er.classList.remove('hidden');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      const syncToCloudWithRecovery = async (url, syncToken) => {
+        try {
+          return await DB.syncToGoogleSheets(url, syncToken);
+        } catch (syncErr) {
+          if (String(syncErr?.message || '').includes('AUTH_REQUIRED')) {
+            const reauthed = await promptAdminReauth();
+            if (reauthed) return await DB.syncToGoogleSheets(url, syncToken);
+          }
+          throw syncErr;
+        }
+      };
+
       pane.querySelector('#sp-save')?.addEventListener('click', async () => {
         const btn = pane.querySelector('#sp-save');
         const err = pane.querySelector('#sp-err');
         const msgBox = pane.querySelector('#sp-sync-msg');
         err.classList.add('hidden');
         msgBox.classList.add('hidden');
+
+        // Cegah kasus umum: guru mengetik di kotak Kata Sandi Seragam tetapi lupa menekan tombol "Terapkan"
+        const unappliedBulk = String(pane.querySelector('#sp-bulk-pass')?.value || '').trim();
+        if (unappliedBulk && studentsList.length) {
+          if (unappliedBulk.length < 4 || unappliedBulk.length > 16) {
+            err.textContent = 'Kolom Kata Sandi Seragam berisi teks kurang dari 4 karakter. Hapus teks tersebut atau lengkapi 4–16 karakter lalu klik Terapkan.';
+            err.classList.remove('hidden');
+            return;
+          }
+          const applyNow = await TW.UI.confirm({
+            title: 'Terapkan Kata Sandi Seragam?',
+            message: `Kolom <b>Atur Kata Sandi Seragam</b> berisi kata sandi yang belum diterapkan ke tabel. Terapkan kata sandi tersebut ke seluruh ${studentsList.length} peserta didik aktif sekarang?`,
+            confirmText: 'Ya, Terapkan & Simpan',
+          });
+          if (applyNow) {
+            studentsList.forEach((s) => {
+              const cur = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
+              cur.kodeAkses = unappliedBulk;
+              draftCreds.set(s.id, cur);
+            });
+            pane.querySelector('#sp-bulk-pass').value = '';
+            showAllPasswords = true;
+            drawPortalTable();
+          }
+        }
+
         btn.disabled = true;
         try {
           const payload = [...draftCreds.entries()].map(([id, v]) => ({ id, ...v }));
@@ -791,7 +923,6 @@ TW.Views.settings = {
           if (typeof DB.updateStudentPortalCredsBatch === 'function') {
             DB.updateStudentPortalCredsBatch(payload, { sync: false });
           } else {
-            // Cadangan apabila peramban masih memuat salinan tembolok js/db.js versi sebelumnya
             const used = new Map();
             for (const row of payload) {
               const s = DB.student(row.id);
@@ -824,16 +955,16 @@ TW.Views.settings = {
           if (url) {
             if (!/^https:\/\//.test(url)) throw new Error('Alamat Web App server harus diawali dengan https://');
             try {
-              await DB.syncToGoogleSheets(url, syncToken);
+              await syncToCloudWithRecovery(url, syncToken);
               msgBox.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
               msgBox.textContent = `Akun ${studentsList.length} peserta didik aktif telah disimpan dan disinkronkan ke server Google Sheets.`;
               msgBox.classList.remove('hidden');
               TW.UI.toast('Akun Portal Siswa berhasil disimpan & disinkronkan ke server.');
             } catch (syncErr) {
-              msgBox.className = 'rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900';
+              msgBox.className = 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800';
               msgBox.textContent = `Akun tersimpan di perangkat ini, namun sinkronisasi ke Google Sheets gagal: ${syncErr.message}`;
               msgBox.classList.remove('hidden');
-              TW.UI.toast('Tersimpan lokal; sinkronisasi ke server gagal.', 'warn');
+              TW.UI.toast('Gagal menyinkronkan akun siswa ke Google Sheets.', 'error');
             }
           } else {
             DB.save({ sync: false });
@@ -961,9 +1092,12 @@ TW.Views.settings = {
             const st = probe.remoteStudent;
             box.className = 'mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-900';
             box.innerHTML = `<b>Uji Login Berhasil (${probe.hasUrl ? 'Server Google Sheets' : 'Mode Lokal'}):</b> Kredensial terverifikasi atas nama <b>${esc(st.nama)}</b> (NISN <span class="font-mono">${esc(st.nisn)}</span>${st.portalUser ? `, Username <span class="font-mono">${esc(st.portalUser)}</span>` : ''}). Peserta didik dapat masuk ke Portal Siswa.`;
+          } else if (probe.hasUrl && probe.supportsPortalUser === false && probe.localStudent) {
+            box.className = 'mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950';
+            box.innerHTML = `<b>Penyebab Ditemukan — Skrip Server Masih Versi Lama (v${esc(probe.serverVersion || '2.3')}):</b> Data lokal cocok untuk <b>${esc(probe.localStudent.nama)}</b>, tetapi Google Apps Script Anda belum di-deploy ulang sehingga belum mengenali <b>Username Kustom</b> (<span class="font-mono">${esc(ident)}</span>).<br><span class="mt-1 block"><b>Cara Mengatasi:</b> Buka Google Sheets → <b>Ekstensi → Apps Script</b>, ganti seluruh kode dengan isi terbaru <span class="font-mono">apps-script/Code.gs</span>, lalu klik <b>Deploy → Manage deployments → ikon Edit (pensil) → Version: pilih "New version" → Deploy</b>.</span>`;
           } else if (probe.hasUrl && probe.localStudent && !probe.remoteOk) {
             box.className = 'mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950';
-            box.innerHTML = `<b>Data Lokal Cocok (${esc(probe.localStudent.nama)}), Namun Server Menolak:</b> ${esc(probe.remoteError)}<br><span class="mt-1 block">Solusi: Tekan tombol <b>"Simpan &amp; Sinkronkan Akun Siswa"</b> atau <b>"Simpan Data ke Server"</b> di atas agar data peserta didik terkirim ke Google Sheets, serta pastikan kode <span class="font-mono">apps-script/Code.gs</span> terbaru sudah di-deploy ulang.</span>`;
+            box.innerHTML = `<b>Data Lokal Cocok (${esc(probe.localStudent.nama)}), Namun Belum Tersinkron ke Server:</b> ${esc(probe.remoteError)}<br><span class="mt-1 block"><b>Cara Mengatasi:</b> Tekan tombol <b>"Simpan &amp; Sinkronkan Akun Siswa"</b> di atas agar perubahan akun dan kata sandi terkirim ke Google Sheets.</span>`;
           } else {
             box.className = 'mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800';
             box.innerHTML = `<b>Uji Login Belum Berhasil:</b> ${esc(probe.remoteError || 'Identitas peserta didik atau kata sandi tidak sesuai dengan daftar peserta didik aktif.')}`;
@@ -1036,6 +1170,9 @@ TW.Views.settings = {
           if (res.remoteStudents === 0) {
             box.className = 'rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900';
             box.textContent = `Koneksi Apps Script v${res.version} berhasil, namun data peserta didik di Google Sheets masih kosong (0 baris). Tekan "Simpan Data ke Server" agar Portal Siswa aktif.`;
+          } else if (!res.supportsPortalUser) {
+            box.className = 'rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900';
+            box.textContent = `Terhubung ke Google Sheets (${res.remoteStudents} siswa), namun Apps Script masih v${res.version} (belum mendukung Username Kustom). Salin ulang Code.gs dan pilih Deploy → Manage deployments → Edit → New version.`;
           } else {
             box.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
             box.textContent = `Koneksi berhasil. Layanan Apps Script v${res.version} aktif dan memuat ${res.remoteStudents} data peserta didik di Google Sheets.`;
@@ -1073,7 +1210,7 @@ TW.Views.settings = {
         if (url && !/^https:\/\//.test(url)) return TW.UI.toast('Alamat URL harus diawali dengan https://', 'error');
         btn.disabled = true;
         try {
-          const res = await DB.syncToGoogleSheets(url, syncToken);
+          const res = await syncToCloudWithRecovery(url, syncToken);
           if (!res.ok) TW.UI.toast('Alamat Web App Apps Script belum diisi.', 'warn');
           else {
             DB.saveSettings({ apiUrl: url, syncToken, autoSync: pane.querySelector('#s-autosync').checked }, { sync: false });
