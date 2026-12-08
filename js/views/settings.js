@@ -427,6 +427,14 @@ TW.Views.settings = {
 
     function renderAkunKoneksi(pane, cfg) {
       const isCloud = !!(cfg.apiUrl || TW.Config?.GAS_WEB_APP_URL);
+      const studentsList = DB.activeStudents();
+      const draftCreds = new Map(
+        studentsList.map((s) => [s.id, { portalUser: s.portalUser || '', kodeAkses: s.kodeAkses || '' }])
+      );
+      let showAllPasswords = false;
+      let portalQuery = '';
+      let portalDirty = false;
+
       pane.innerHTML = `
         <div class="grid gap-5 lg:grid-cols-2">
           <section class="card overflow-hidden">
@@ -489,6 +497,96 @@ TW.Views.settings = {
           </section>
 
           <section class="card overflow-hidden lg:col-span-2">
+            <div class="band-brand flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+              <div>
+                <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('graduation-cap', 'h-4 w-4')} Pengaturan Akun &amp; Kata Sandi Portal Siswa</h2>
+                <p class="text-xs opacity-85">Kelola username kustom dan kata sandi pribadi tiap peserta didik aktif agar data kehadiran serta konseling tetap privat.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="rounded-full bg-white/80 px-2.5 py-1 font-mono text-xs font-bold text-slate-800 ring-1 ring-inset ring-black/10">${studentsList.length} Siswa Aktif</span>
+                <span id="sp-dirty-badge" class="hidden rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-300">Perubahan belum disimpan</span>
+              </div>
+            </div>
+
+            <div class="space-y-4 p-5">
+              <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs leading-relaxed text-slate-600">
+                <b>Cara Masuk Peserta Didik:</b> Pada layar Portal Siswa, peserta didik dapat masuk memakai <b>Username Kustom</b> (opsional bila diisi), <b>NISN</b>, atau <b>Nama Lengkap</b>. Apabila kolom kata sandi dikosongkan, sistem otomatis memakai <b>4 digit terakhir NISN</b> masing-masing peserta didik.
+              </div>
+
+              <div class="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 lg:flex-row lg:items-end lg:justify-between">
+                <div class="grid flex-1 gap-2.5 sm:grid-cols-2 lg:max-w-lg">
+                  <div>
+                    <label class="label" for="sp-q">Cari Peserta Didik</label>
+                    <input class="input text-xs" id="sp-q" type="search" placeholder="Cari nama, NISN, atau username…" autocomplete="off">
+                  </div>
+                  <div>
+                    <label class="label" for="sp-bulk-pass">Atur Kata Sandi Seragam (Opsional)</label>
+                    <div class="flex gap-1.5">
+                      <input class="input font-mono text-xs" id="sp-bulk-pass" type="text" maxlength="16" placeholder="4–16 karakter">
+                      <button type="button" class="btn btn-ghost btn-sm shrink-0" id="sp-apply-bulk">Terapkan</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-ghost btn-sm" id="sp-toggle-vis">${icon('eye', 'h-3.5 w-3.5')} Tampilkan Sandi</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="sp-gen-users">${icon('at-sign', 'h-3.5 w-3.5')} Buat Username Otomatis</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="sp-gen-rand">${icon('shuffle', 'h-3.5 w-3.5')} Acak Kata Sandi</button>
+                  <button type="button" class="btn btn-warn btn-sm" id="sp-reset-default">${icon('rotate-ccw', 'h-3.5 w-3.5')} Default 4 Digit NISN</button>
+                </div>
+              </div>
+
+              <div class="scroll-x rounded-xl border border-slate-200">
+                <table class="tbl text-xs">
+                  <thead>
+                    <tr>
+                      <th class="w-10 text-center">No</th>
+                      <th>Nama Peserta Didik &amp; NISN</th>
+                      <th>Username Kustom (Opsional)</th>
+                      <th>Kata Sandi / Kode Akses</th>
+                      <th>Keterangan Masuk</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sp-tbody"></tbody>
+                </table>
+              </div>
+
+              <p id="sp-err" class="hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700" role="alert"></p>
+              <p id="sp-sync-msg" class="hidden rounded-lg border px-3 py-2 text-xs font-medium" role="status"></p>
+
+              <div class="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-3">
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-ghost btn-sm" id="sp-csv">${icon('download', 'h-3.5 w-3.5')} Unduh Rekap Akun (.CSV)</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="sp-print-cards">${icon('printer', 'h-3.5 w-3.5')} Cetak Kartu Akun Siswa</button>
+                </div>
+                <button type="button" class="btn btn-primary" id="sp-save">${icon('save', 'h-4 w-4')} ${isCloud ? 'Simpan & Sinkronkan Akun Siswa' : 'Simpan Akun Portal Siswa'}</button>
+              </div>
+
+              <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-slate-800">${icon('scan-search', 'h-3.5 w-3.5 text-brand')} Uji Diagnosa Login Portal Siswa</h3>
+                    <p class="mt-0.5 text-xs text-slate-600">Uji kecocokan kredensial siswa terhadap server Google Sheets maupun data lokal tanpa keluar dari sesi Wali Kelas.</p>
+                  </div>
+                </div>
+                <div class="grid gap-2.5 sm:grid-cols-12 sm:items-end">
+                  <div class="sm:col-span-5">
+                    <label class="label" for="sp-test-user">Identitas Siswa (Username / NISN / Nama)</label>
+                    <input class="input text-xs" id="sp-test-user" type="text" placeholder="Masukkan username, NISN, atau nama lengkap" autocomplete="off">
+                  </div>
+                  <div class="sm:col-span-4">
+                    <label class="label" for="sp-test-pass">Kata Sandi / Kode Akses</label>
+                    <input class="input font-mono text-xs" id="sp-test-pass" type="text" maxlength="16" placeholder="Masukkan kata sandi siswa" autocomplete="off">
+                  </div>
+                  <div class="sm:col-span-3">
+                    <button type="button" class="btn btn-dark w-full text-xs" id="sp-test-btn">${icon('shield-check', 'h-3.5 w-3.5')} Uji Login Siswa</button>
+                  </div>
+                </div>
+                <div id="sp-test-res" class="mt-3 hidden rounded-lg border px-3 py-2.5 text-xs leading-relaxed"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card overflow-hidden lg:col-span-2">
             <div class="band-rose px-5 py-3.5">
               <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('database', 'h-4 w-4')} Pencadangan, Pemulihan &amp; Pengaturan Ulang Data</h2>
               <p class="text-xs opacity-85">Ekspor arsip basis data dalam format JSON, pulihkan dari berkas cadangan, atau kembalikan ke data awal</p>
@@ -505,6 +603,338 @@ TW.Views.settings = {
             </div>
           </section>
         </div>`;
+
+      const markPortalDirty = (flag) => {
+        portalDirty = !!flag;
+        pane.querySelector('#sp-dirty-badge')?.classList.toggle('hidden', !portalDirty);
+      };
+
+      const drawPortalTable = () => {
+        const tbody = pane.querySelector('#sp-tbody');
+        if (!tbody) return;
+        const q = portalQuery.trim().toLowerCase();
+        const filtered = studentsList.filter((s) => {
+          if (!q) return true;
+          const draft = draftCreds.get(s.id) || {};
+          return [s.nama, s.nisn, draft.portalUser].some((v) => String(v || '').toLowerCase().includes(q));
+        });
+        tbody.innerHTML = filtered.length ? filtered.map((s, idx) => {
+          const d = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
+          const defCode = s.nisn ? s.nisn.slice(-4) : '';
+          const effCode = d.kodeAkses ? 'Sandi Kustom' : `Default: 4 digit akhir NISN (${esc(defCode)})`;
+          return `
+            <tr data-sid="${esc(s.id)}">
+              <td class="text-center font-mono text-xs text-slate-400">${idx + 1}</td>
+              <td>
+                <div class="font-bold text-slate-900">${esc(s.nama)}</div>
+                <div class="font-mono text-xs text-slate-500">NISN ${esc(s.nisn)}</div>
+              </td>
+              <td>
+                <input type="text" data-sp-field="portalUser" data-sid="${esc(s.id)}" maxlength="32"
+                  class="input font-mono text-xs" placeholder="Opsional (min. 3 huruf)" value="${esc(d.portalUser)}">
+              </td>
+              <td>
+                <input type="${showAllPasswords ? 'text' : 'password'}" data-sp-field="kodeAkses" data-sid="${esc(s.id)}" maxlength="16"
+                  class="input font-mono text-xs" placeholder="Kosong = ${esc(defCode)}" value="${esc(d.kodeAkses)}">
+              </td>
+              <td class="whitespace-nowrap text-xs text-slate-600" data-sp-hint="${esc(s.id)}">${effCode}</td>
+            </tr>`;
+        }).join('') : `<tr><td colspan="5">${TW.UI.empty('users', 'Tidak ditemukan peserta didik aktif yang sesuai dengan pencarian.')}</td></tr>`;
+      };
+
+      drawPortalTable();
+
+      pane.querySelector('#sp-q')?.addEventListener('input', (e) => {
+        portalQuery = e.target.value;
+        drawPortalTable();
+      });
+
+      pane.querySelector('#sp-tbody')?.addEventListener('input', (e) => {
+        const inp = e.target.closest('[data-sp-field]');
+        if (!inp) return;
+        const sid = inp.dataset.sid;
+        const field = inp.dataset.spField;
+        const cur = draftCreds.get(sid) || { portalUser: '', kodeAkses: '' };
+        cur[field] = inp.value;
+        draftCreds.set(sid, cur);
+        markPortalDirty(true);
+        if (field === 'kodeAkses') {
+          const s = studentsList.find((x) => x.id === sid);
+          const hint = pane.querySelector(`[data-sp-hint="${CSS.escape(sid)}"]`);
+          if (hint && s) {
+            hint.textContent = cur.kodeAkses.trim() ? 'Sandi Kustom' : `Default: 4 digit akhir NISN (${s.nisn.slice(-4)})`;
+          }
+        }
+      });
+
+      pane.querySelector('#sp-toggle-vis')?.addEventListener('click', () => {
+        showAllPasswords = !showAllPasswords;
+        const btn = pane.querySelector('#sp-toggle-vis');
+        btn.innerHTML = `${icon(showAllPasswords ? 'eye-off' : 'eye', 'h-3.5 w-3.5')} ${showAllPasswords ? 'Sembunyikan Sandi' : 'Tampilkan Sandi'}`;
+        drawPortalTable();
+        TW.UI.refreshIcons();
+      });
+
+      pane.querySelector('#sp-apply-bulk')?.addEventListener('click', async () => {
+        const val = String(pane.querySelector('#sp-bulk-pass')?.value || '').trim();
+        if (val.length < 4 || val.length > 16) {
+          return TW.UI.toast('Kata sandi seragam harus terdiri atas 4–16 karakter.', 'warn');
+        }
+        if (!studentsList.length) return;
+        const ok = await TW.UI.confirm({
+          title: 'Terapkan Kata Sandi Seragam',
+          message: `Seluruh peserta didik aktif (${studentsList.length} siswa) akan memakai kata sandi portal yang sama sementara waktu.`,
+          confirmText: 'Ya, Terapkan',
+        });
+        if (!ok) return;
+        studentsList.forEach((s) => {
+          const cur = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
+          cur.kodeAkses = val;
+          draftCreds.set(s.id, cur);
+        });
+        showAllPasswords = true;
+        pane.querySelector('#sp-toggle-vis').innerHTML = `${icon('eye-off', 'h-3.5 w-3.5')} Sembunyikan Sandi`;
+        markPortalDirty(true);
+        drawPortalTable();
+        TW.UI.refreshIcons();
+        TW.UI.toast('Kata sandi diterapkan pada draf. Klik Simpan Akun Siswa untuk memberlakukan.');
+      });
+
+      pane.querySelector('#sp-gen-users')?.addEventListener('click', () => {
+        const used = new Set(
+          [...draftCreds.values()].map((v) => String(v.portalUser || '').trim().toLowerCase()).filter(Boolean)
+        );
+        let added = 0;
+        studentsList.forEach((s) => {
+          const cur = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
+          if (String(cur.portalUser || '').trim()) return;
+          const firstWord = String(s.nama || 'siswa').toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(/\s+/)[0] || 'siswa';
+          const tail = String(s.nisn || '').slice(-4) || '01';
+          let candidate = `${firstWord.slice(0, 14)}.${tail}`;
+          let seq = 2;
+          while (used.has(candidate.toLowerCase())) {
+            candidate = `${firstWord.slice(0, 12)}${seq}.${tail}`;
+            seq++;
+          }
+          used.add(candidate.toLowerCase());
+          cur.portalUser = candidate;
+          draftCreds.set(s.id, cur);
+          added++;
+        });
+        if (!added) return TW.UI.toast('Seluruh peserta didik aktif sudah memiliki username kustom.', 'info');
+        markPortalDirty(true);
+        drawPortalTable();
+        TW.UI.toast(`Username otomatis dibuat untuk ${added} peserta didik. Klik Simpan untuk menerapkan.`);
+      });
+
+      pane.querySelector('#sp-gen-rand')?.addEventListener('click', async () => {
+        if (!studentsList.length) return;
+        const ok = await TW.UI.confirm({
+          title: 'Buat Kata Sandi Acak',
+          message: `Kata sandi portal baru sepanjang 6 karakter akan dibuat secara acak untuk ${studentsList.length} peserta didik aktif.`,
+          confirmText: 'Buat Sandi Acak',
+        });
+        if (!ok) return;
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        const makeCode = () => {
+          let out = '';
+          const arr = typeof crypto !== 'undefined' && crypto.getRandomValues ? crypto.getRandomValues(new Uint32Array(6)) : null;
+          for (let i = 0; i < 6; i++) {
+            const idx = arr ? arr[i] % chars.length : Math.floor(Math.random() * chars.length);
+            out += chars[idx];
+          }
+          return out;
+        };
+        studentsList.forEach((s) => {
+          const cur = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
+          cur.kodeAkses = makeCode();
+          draftCreds.set(s.id, cur);
+        });
+        showAllPasswords = true;
+        pane.querySelector('#sp-toggle-vis').innerHTML = `${icon('eye-off', 'h-3.5 w-3.5')} Sembunyikan Sandi`;
+        markPortalDirty(true);
+        drawPortalTable();
+        TW.UI.refreshIcons();
+        TW.UI.toast('Kata sandi acak dibuat pada draf. Klik Simpan untuk menyimpan dan mencetak kartu.');
+      });
+
+      pane.querySelector('#sp-reset-default')?.addEventListener('click', async () => {
+        if (!studentsList.length) return;
+        const ok = await TW.UI.confirm({
+          title: 'Kembalikan ke Default 4 Digit NISN',
+          message: 'Seluruh kata sandi kustom peserta didik akan dikosongkan sehingga kembali memakai 4 digit terakhir NISN.',
+          confirmText: 'Kembalikan Default',
+          danger: true,
+        });
+        if (!ok) return;
+        studentsList.forEach((s) => {
+          const cur = draftCreds.get(s.id) || { portalUser: '', kodeAkses: '' };
+          cur.kodeAkses = '';
+          draftCreds.set(s.id, cur);
+        });
+        markPortalDirty(true);
+        drawPortalTable();
+        TW.UI.toast('Seluruh kata sandi diatur ke bawaan 4 digit NISN. Klik Simpan untuk menerapkan.');
+      });
+
+      pane.querySelector('#sp-save')?.addEventListener('click', async () => {
+        const btn = pane.querySelector('#sp-save');
+        const err = pane.querySelector('#sp-err');
+        const msgBox = pane.querySelector('#sp-sync-msg');
+        err.classList.add('hidden');
+        msgBox.classList.add('hidden');
+        btn.disabled = true;
+        try {
+          const payload = [...draftCreds.entries()].map(([id, v]) => ({ id, ...v }));
+          const url = pane.querySelector('#s-api')?.value.trim() || cfg.apiUrl || TW.Config?.GAS_WEB_APP_URL;
+          const syncToken = pane.querySelector('#s-tok')?.value.trim() ?? (cfg.syncToken || '');
+          DB.updateStudentPortalCredsBatch(payload, { sync: false });
+          markPortalDirty(false);
+          if (url) {
+            if (!/^https:\/\//.test(url)) throw new Error('Alamat Web App server harus diawali dengan https://');
+            try {
+              await DB.syncToGoogleSheets(url, syncToken);
+              msgBox.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
+              msgBox.textContent = `Akun ${studentsList.length} peserta didik aktif telah disimpan dan disinkronkan ke server Google Sheets.`;
+              msgBox.classList.remove('hidden');
+              TW.UI.toast('Akun Portal Siswa berhasil disimpan & disinkronkan ke server.');
+            } catch (syncErr) {
+              msgBox.className = 'rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900';
+              msgBox.textContent = `Akun tersimpan di perangkat ini, namun sinkronisasi ke Google Sheets gagal: ${syncErr.message}`;
+              msgBox.classList.remove('hidden');
+              TW.UI.toast('Tersimpan lokal; sinkronisasi ke server gagal.', 'warn');
+            }
+          } else {
+            DB.save({ sync: false });
+            msgBox.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
+            msgBox.textContent = `Akun ${studentsList.length} peserta didik aktif berhasil disimpan secara lokal.`;
+            msgBox.classList.remove('hidden');
+            TW.UI.toast('Akun Portal Siswa berhasil disimpan.');
+          }
+        } catch (ex) {
+          err.textContent = ex.message;
+          err.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      pane.querySelector('#sp-csv')?.addEventListener('click', () => {
+        if (!studentsList.length) return TW.UI.toast('Belum terdapat peserta didik aktif.', 'warn');
+        const rows = [['No', 'NISN', 'Nama Lengkap', 'Username Kustom', 'Kata Sandi / Kode Akses Efektif']];
+        studentsList.forEach((s, i) => {
+          const d = draftCreds.get(s.id) || { portalUser: s.portalUser || '', kodeAkses: s.kodeAkses || '' };
+          const eff = String(d.kodeAkses || '').trim() || s.nisn.slice(-4);
+          rows.push([String(i + 1), s.nisn, s.nama, d.portalUser || '-', eff]);
+        });
+        const csv = '\uFEFF' + rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+        TW.Utils.download(`akun-portal-siswa-${today()}.csv`, csv, 'text/csv;charset=utf-8');
+        if (portalDirty) TW.UI.toast('Rekap draf diunduh. Jangan lupa tekan Simpan agar berlaku di server.', 'info');
+      });
+
+      pane.querySelector('#sp-print-cards')?.addEventListener('click', () => {
+        if (!studentsList.length) return TW.UI.toast('Belum terdapat peserta didik aktif.', 'warn');
+        const curCfg = DB.getSettings();
+        let hostCards = document.getElementById('tw-print-cards');
+        if (!hostCards) {
+          hostCards = document.createElement('div');
+          hostCards.id = 'tw-print-cards';
+          hostCards.className = 'print-only';
+          document.body.appendChild(hostCards);
+        }
+        hostCards.innerHTML = `
+          <div style="padding:10mm">
+            <div style="border-bottom:2px solid #0F172A;padding-bottom:6px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:flex-end">
+              <div>
+                <div style="font-size:13pt;font-weight:800;color:#0F172A">KARTU AKSES PORTAL SISWA TERASWALI</div>
+                <div style="font-size:9pt;color:#334155">${esc(curCfg.sekolah)} · Kelas ${esc(curCfg.kelas)} · ${esc(curCfg.tahunAjaran || '')}</div>
+              </div>
+              <div style="font-size:8pt;color:#475569">Dicetak oleh: ${esc(curCfg.namaWali)}</div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+              ${studentsList.map((s) => {
+                const d = draftCreds.get(s.id) || { portalUser: s.portalUser || '', kodeAkses: s.kodeAkses || '' };
+                const eff = String(d.kodeAkses || '').trim() || s.nisn.slice(-4);
+                const loginIdent = String(d.portalUser || '').trim() || s.nisn;
+                return `
+                  <div style="border:1px dashed #64748B;border-radius:8px;padding:10px 12px;break-inside:avoid;background:#FFFFFF">
+                    <div style="font-size:8pt;font-weight:700;text-transform:uppercase;color:#047857">${esc(curCfg.sekolah)} · Kelas ${esc(curCfg.kelas)}</div>
+                    <div style="font-size:10.5pt;font-weight:800;color:#0F172A;margin-top:2px">${esc(s.nama)}</div>
+                    <table style="width:100%;margin-top:6px;font-size:8.8pt;border-collapse:collapse">
+                      <tr><td style="padding:2px 0;color:#475569;width:44%">Username / NISN</td><td style="padding:2px 0;font-family:monospace;font-weight:700">: ${esc(loginIdent)}</td></tr>
+                      ${d.portalUser ? `<tr><td style="padding:2px 0;color:#475569">NISN Alternatif</td><td style="padding:2px 0;font-family:monospace">: ${esc(s.nisn)}</td></tr>` : ''}
+                      <tr><td style="padding:2px 0;color:#475569">Kata Sandi / Kode</td><td style="padding:2px 0;font-family:monospace;font-weight:800">: ${esc(eff)}</td></tr>
+                    </table>
+                    <div style="margin-top:5px;font-size:7.5pt;color:#64748B">Pilih tab <b>Portal Siswa</b> pada layar masuk TerasWali. Jaga kerahasiaan kata sandi Anda.</div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>`;
+
+        let styleEl = document.getElementById('tw-print-orientation');
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = 'tw-print-orientation';
+          document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 10mm 12mm; } }';
+        document.body.classList.add('printing-cards');
+        const cleanupCards = () => {
+          document.body.classList.remove('printing-cards');
+          document.getElementById('tw-print-cards')?.remove();
+        };
+        window.addEventListener?.('afterprint', cleanupCards, { once: true });
+        window.print();
+      });
+
+      const runStudentProbe = async () => {
+        const ident = String(pane.querySelector('#sp-test-user')?.value || '').trim();
+        const secret = String(pane.querySelector('#sp-test-pass')?.value || '').trim();
+        const box = pane.querySelector('#sp-test-res');
+        const btn = pane.querySelector('#sp-test-btn');
+        if (!ident || !secret) {
+          box.className = 'mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900';
+          box.textContent = 'Masukkan identitas peserta didik (username, NISN, atau nama lengkap) beserta kata sandi untuk menjalankan uji login.';
+          box.classList.remove('hidden');
+          return;
+        }
+        if (portalDirty) {
+          box.className = 'mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900';
+          box.textContent = 'Terdapat perubahan akun pada tabel di atas yang belum disimpan. Tekan tombol Simpan terlebih dahulu sebelum menguji login.';
+          box.classList.remove('hidden');
+          return;
+        }
+        btn.disabled = true;
+        box.className = 'mt-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-700';
+        box.textContent = 'Sedang memverifikasi kredensial peserta didik…';
+        box.classList.remove('hidden');
+        try {
+          const probe = await DB.probeStudentPortal(ident, secret);
+          if (probe.remoteOk && probe.remoteStudent) {
+            const st = probe.remoteStudent;
+            box.className = 'mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-900';
+            box.innerHTML = `<b>Uji Login Berhasil (${probe.hasUrl ? 'Server Google Sheets' : 'Mode Lokal'}):</b> Kredensial terverifikasi atas nama <b>${esc(st.nama)}</b> (NISN <span class="font-mono">${esc(st.nisn)}</span>${st.portalUser ? `, Username <span class="font-mono">${esc(st.portalUser)}</span>` : ''}). Peserta didik dapat masuk ke Portal Siswa.`;
+          } else if (probe.hasUrl && probe.localStudent && !probe.remoteOk) {
+            box.className = 'mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950';
+            box.innerHTML = `<b>Data Lokal Cocok (${esc(probe.localStudent.nama)}), Namun Server Menolak:</b> ${esc(probe.remoteError)}<br><span class="mt-1 block">Solusi: Tekan tombol <b>"Simpan &amp; Sinkronkan Akun Siswa"</b> atau <b>"Simpan Data ke Server"</b> di atas agar data peserta didik terkirim ke Google Sheets, serta pastikan kode <span class="font-mono">apps-script/Code.gs</span> terbaru sudah di-deploy ulang.</span>`;
+          } else {
+            box.className = 'mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800';
+            box.innerHTML = `<b>Uji Login Belum Berhasil:</b> ${esc(probe.remoteError || 'Identitas peserta didik atau kata sandi tidak sesuai dengan daftar peserta didik aktif.')}`;
+          }
+        } catch (ex) {
+          box.className = 'mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-800';
+          box.textContent = ex.message || 'Pengujian login gagal dijalankan.';
+        } finally {
+          btn.disabled = false;
+        }
+      };
+
+      pane.querySelector('#sp-test-btn')?.addEventListener('click', runStudentProbe);
+      ['#sp-test-user', '#sp-test-pass'].forEach((sel) => {
+        pane.querySelector(sel)?.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); runStudentProbe(); }
+        });
+      });
 
       pane.querySelector('#auth-upd-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -556,8 +986,13 @@ TW.Views.settings = {
         box.textContent = 'Sedang memeriksa koneksi layanan Google Apps Script…';
         try {
           const res = await DB.testConnection(url, syncToken);
-          box.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
-          box.textContent = `Koneksi berhasil. Layanan Apps Script v${res.version} aktif dan terotorisasi.`;
+          if (res.remoteStudents === 0) {
+            box.className = 'rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900';
+            box.textContent = `Koneksi Apps Script v${res.version} berhasil, namun data peserta didik di Google Sheets masih kosong (0 baris). Tekan "Simpan Data ke Server" agar Portal Siswa aktif.`;
+          } else {
+            box.className = 'rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800';
+            box.textContent = `Koneksi berhasil. Layanan Apps Script v${res.version} aktif dan memuat ${res.remoteStudents} data peserta didik di Google Sheets.`;
+          }
           TW.UI.toast('Koneksi server berhasil diverifikasi.');
         } catch (ex) {
           box.className = 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700';
@@ -579,7 +1014,7 @@ TW.Views.settings = {
           DB.saveSettings({ apiUrl: url, syncToken, autoSync: pane.querySelector('#s-autosync').checked }, { sync: false });
           TW.App.refreshShell();
           if (res.empty) TW.UI.toast('Data pada Google Sheets masih kosong. Pilih "Simpan Data ke Server" untuk inisialisasi awal.', 'info');
-          else { TW.UI.toast(`Berhasil mengambil ${res.count} data peserta didik dari server.`); TW.App.updateBadges(); }
+          else { TW.UI.toast(`Berhasil mengambil ${res.count} data peserta didik dari server.`); TW.App.updateBadges(); renderAll(); }
         } catch (ex) { TW.UI.toast('Pengambilan data gagal: ' + ex.message, 'error'); }
         btn.disabled = false;
       });
@@ -617,6 +1052,7 @@ TW.Views.settings = {
             TW.App.refreshShell();
             TW.UI.toast('Basis data berhasil dipulihkan.');
             TW.App.updateBadges();
+            renderAll();
           } catch (ex) { TW.UI.toast('Berkas cadangan tidak valid: ' + ex.message, 'error'); }
         }
         e.target.value = '';
@@ -629,7 +1065,7 @@ TW.Views.settings = {
           confirmText: 'Ya, Atur Ulang',
           danger: true,
         });
-        if (ok) { DB.reset(); TW.UI.toast('Data awal berhasil dipulihkan.', 'info'); TW.App.updateBadges(); }
+        if (ok) { DB.reset(); TW.UI.toast('Data awal berhasil dipulihkan.', 'info'); TW.App.updateBadges(); renderAll(); }
       });
     }
 
