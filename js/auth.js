@@ -294,7 +294,7 @@ TW.Auth = (() => {
         onSuccess({ role: 'siswa', justLoggedIn: true });
       } catch (ex) {
         const msg = String(ex?.message || '');
-        const isInfraErr = /belum tersedia pada server|Koneksi ke Google Apps Script gagal|versi lama|Respons server|kode status HTTP|akhiran "\/dev"/i.test(msg);
+        const isInfraErr = /belum tersedia pada server|belum tersinkron|Koneksi ke Google Apps Script gagal|versi lama|Respons server|kode status HTTP|akhiran "\/dev"/i.test(msg);
         if (!isInfraErr) {
           recordFail('siswa');
           $('#au-siswa-pass').value = '';
