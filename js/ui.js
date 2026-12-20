@@ -451,6 +451,9 @@ TW.UI = (() => {
     Keluar: 'bg-rose-50 text-rose-700 ring-rose-600/25',
     Rutin: 'bg-indigo-50 text-indigo-800 ring-indigo-600/25',
     Insidental: 'bg-violet-50 text-violet-800 ring-violet-600/25',
+    Ganjil: 'bg-emerald-50 text-emerald-800 ring-emerald-600/25',
+    Genap: 'bg-sky-50 text-sky-800 ring-sky-600/25',
+    Tahunan: 'bg-indigo-50 text-indigo-800 ring-indigo-600/25',
   };
   const pill = (text) =>
     `<span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${STATUS_CLS[text] || 'bg-slate-100 text-slate-700 ring-slate-300'}">${esc(text)}</span>`;
