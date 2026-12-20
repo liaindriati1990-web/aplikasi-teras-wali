@@ -69,6 +69,67 @@ TW.Utils = (() => {
   const fmtMonth = (ym) =>
     parseISO(ym + '-01').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 
+  /** Mengurai Tahun Pelajaran "2026/2027" menjadi [2026, 2027]. */
+  function parseTahunPelajaran(raw) {
+    const m = String(raw || '').match(/(\d{4})\s*\/\s*(\d{4})/);
+    if (m) {
+      const y1 = Number(m[1]);
+      const y2 = Number(m[2]);
+      if (y1 >= 2000 && y2 >= y1) return [y1, y2];
+    }
+    return [2026, 2027];
+  }
+
+  /** Informasi lengkap rentang kalender Semester Ganjil (Jul–Des) & Semester Genap (Jan–Jun). */
+  function semesterInfo(sem = 'Ganjil', tpRaw = '2026/2027') {
+    const [y1, y2] = parseTahunPelajaran(tpRaw);
+    const tp = `${y1}/${y2}`;
+    const isGenap = String(sem || '').trim().toLowerCase() === 'genap';
+    const id = isGenap ? 'Genap' : 'Ganjil';
+    const year = isGenap ? y2 : y1;
+    const months = isGenap
+      ? ['01', '02', '03', '04', '05', '06'].map((m) => `${year}-${m}`)
+      : ['07', '08', '09', '10', '11', '12'].map((m) => `${year}-${m}`);
+    const startMonth = months[0];
+    const endMonth = months[5];
+    const startDate = `${startMonth}-01`;
+    const endDate = isGenap ? `${endMonth}-30` : `${endMonth}-31`;
+    return {
+      id,
+      tp,
+      year,
+      code: `${tp}-${id}`,
+      label: `Semester ${id} TA ${tp}`,
+      formalLabel: `${tp} · Semester ${id}`,
+      shortLabel: `${tp} · ${id}`,
+      rangeLabel: isGenap ? `Januari – Juni ${y2}` : `Juli – Desember ${y1}`,
+      shortRange: isGenap ? `Jan–Jun ${y2}` : `Jul–Des ${y1}`,
+      months,
+      startMonth,
+      endMonth,
+      startDate,
+      endDate,
+    };
+  }
+
+  /** Memeriksa apakah tanggal (YYYY-MM-DD) atau bulan (YYYY-MM) berada dalam rentang semester. */
+  function inSemester(dateOrYm, semObj) {
+    if (!dateOrYm || !semObj) return true;
+    const s = String(dateOrYm).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s >= semObj.startDate && s <= semObj.endDate;
+    if (/^\d{4}-\d{2}/.test(s)) {
+      const ym = s.slice(0, 7);
+      return ym >= semObj.startMonth && ym <= semObj.endMonth;
+    }
+    return true;
+  }
+
+  /** Mendeteksi semester ('Ganjil' | 'Genap') dari tanggal YYYY-MM-DD atau YYYY-MM. */
+  function semesterFromDate(dateOrYm) {
+    const m = Number(String(dateOrYm || '').slice(5, 7));
+    return m >= 1 && m <= 6 ? 'Genap' : 'Ganjil';
+  }
+
   const fmtRp = (val) => {
     const n = Math.round(Number(val) || 0);
     const abs = Math.abs(n).toLocaleString('id-ID');
@@ -247,7 +308,8 @@ TW.Utils = (() => {
 
   return {
     esc, toISO, today, parseISO, thisMonth, fmtDate, fmtLongDate, fmtTTL, calcAge,
-    normalizeDateStr, fmtMonth, fmtRp, weeksInMonth, uid, normalizeWA, isValidWA, lastWeekdays, sortDesc,
+    normalizeDateStr, fmtMonth, parseTahunPelajaran, semesterInfo, inSemester, semesterFromDate,
+    fmtRp, weeksInMonth, uid, normalizeWA, isValidWA, lastWeekdays, sortDesc,
     initials, download, parseDelimited, compressImageFile, compressReceiptImage,
   };
 })();
