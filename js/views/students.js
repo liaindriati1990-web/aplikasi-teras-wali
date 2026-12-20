@@ -13,19 +13,13 @@ TW.Profile = (() => {
     const s = DB.student(studentId);
     if (!s) return TW.UI.toast('Data peserta didik tidak ditemukan.', 'error');
 
-    const sum = E.summary(s.id);
     const age = calcAge(s.tanggalLahir);
-    const att = sortDesc(DB.byStudent('attendance', s.id));
-    const rlogs = sortDesc(DB.byStudent('restorativeLogs', s.id));
-    const jr = sortDesc(DB.byStudent('characterJournals', s.id));
-    const comms = sortDesc(DB.byStudent('parentComms', s.id));
-    const gwp = s.nisn ? DB.all('gwProfiles').find((m) => m.nisn === s.nisn) : null;
-    const gwLogs = gwp ? [
-      ...DB.byMentee('gwAcademic', gwp.id).map((x) => ({ tanggal: x.tanggal, jenis: `Akademik (${x.mapel})`, isi: `${x.kendala} — Tindak lanjut: ${x.tindakLanjut}`, status: x.status })),
-      ...DB.byMentee('gwCompetency', gwp.id).map((x) => ({ tanggal: x.tanggal, jenis: `Kompetensi (${x.aspek})`, isi: `${x.kegiatan} — Capaian: ${x.capaian}`, status: 'Tercatat' })),
-      ...DB.byMentee('gwCollab', gwp.id).map((x) => ({ tanggal: x.tanggal, jenis: `Koordinasi (${x.mitra})`, isi: `${x.pokokBahasan} — Tindak lanjut: ${x.tindakLanjut}`, status: x.status })),
-    ].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal))) : [];
+    const activeSem = E.activeSemester();
+    const [semGanjil, semGenap] = DB.getBothSemesters();
+    let scope = activeSem.id;
+    let curTab = initialTab;
 
+    const gwp = s.nisn ? DB.all('gwProfiles').find((m) => m.nisn === s.nisn) : null;
     const box = (k, v, cls) => `
       <div class="rounded-xl ${cls} px-2 py-2.5 text-center">
         <div class="font-mono text-xl font-bold leading-none">${v}</div>
@@ -33,47 +27,6 @@ TW.Profile = (() => {
       </div>`;
     const item = (inner) => `<li class="rounded-xl border border-slate-200 p-3 text-sm">${inner}</li>`;
     const emptyLi = (t) => `<li class="py-6 text-center text-sm text-slate-400">${t}</li>`;
-
-    const tabs = {
-      presensi: {
-        label: 'Presensi', n: att.length,
-        html: att.length
-          ? `<div class="flex flex-wrap gap-1.5">${att.map((a) => `<span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1 text-xs">${esc(fmtDate(a.tanggal))} ${attPill(a.status)}</span>`).join('')}</div>`
-          : '<p class="py-6 text-center text-sm text-slate-400">Belum terdapat catatan presensi.</p>',
-      },
-      tindak: {
-        label: 'Pembinaan', n: rlogs.length,
-        html: `<ul class="space-y-2">${rlogs.length ? rlogs.map((r) => item(`
-          <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs text-slate-500">${esc(fmtDate(r.tanggal))}</span>${pill(r.status)}</div>
-          <p><b>Permasalahan:</b> ${esc(r.pemicu)}</p><p class="mt-1"><b>Kesepakatan:</b> ${esc(r.kesepakatan)}</p>`)).join('') : emptyLi('Belum terdapat catatan pembinaan dan tindak lanjut.')}</ul>`,
-      },
-      jurnal: {
-        label: 'Jurnal', n: jr.length,
-        html: `<ul class="space-y-2">${jr.length ? jr.map((j) => item(`
-          <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs text-slate-500">${esc(fmtDate(j.tanggal))}</span>${pill(j.kategori)}</div><p>${esc(j.catatan)}</p>`)).join('') : emptyLi('Belum terdapat catatan jurnal perkembangan.')}</ul>`,
-      },
-      komunikasi: {
-        label: 'Komunikasi', n: comms.length,
-        html: `<ul class="space-y-2">${comms.length ? comms.map((c) => item(`
-          <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs text-slate-500">${esc(fmtDate(c.tanggal))} · ${esc(c.via)}</span><span class="text-xs font-bold text-brand">${esc(c.jenis)}</span></div><p>${esc(c.ringkasanHasil)}</p>`)).join('') : emptyLi('Belum terdapat riwayat komunikasi orang tua.')}</ul>`,
-      },
-      guruwali: {
-        label: 'Guru Wali', n: gwLogs.length,
-        html: `
-          ${gwp ? `
-            <div class="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-bold text-slate-900">Terdaftar dalam Tugas Guru Wali · Gaya Belajar: ${esc(gwp.gayaBelajar)}</span>
-                ${pill(gwp.tingkatBimbingan)}
-              </div>
-              ${gwp.minatBakat ? `<div class="mt-1"><b>Minat dan Bakat:</b> ${esc(gwp.minatBakat)}</div>` : ''}
-              ${gwp.targetSemester ? `<div class="mt-0.5"><b>Target Semester:</b> ${esc(gwp.targetSemester)}</div>` : ''}
-            </div>` : ''}
-          <ul class="space-y-2">${gwLogs.length ? gwLogs.map((g) => item(`
-            <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs font-semibold text-slate-600">${esc(fmtDate(g.tanggal))} · ${esc(g.jenis)}</span>${pill(g.status)}</div>
-            <p>${esc(g.isi)}</p>`)).join('') : emptyLi('Belum terdapat catatan pendampingan Guru Wali.')}</ul>`,
-      },
-    };
 
     const m = TW.UI.modal({
       size: 'max-w-2xl',
@@ -96,33 +49,107 @@ TW.Profile = (() => {
           ${s.catatanKhusus ? `<div class="border-t border-slate-200/70 pt-2 sm:col-span-2"><span class="text-slate-600">Catatan Khusus:</span> <span class="font-medium text-slate-800">${esc(s.catatanKhusus)}</span></div>` : ''}
         </div>
 
-        <div class="mt-3.5 grid grid-cols-4 gap-2">
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Periode Rekam:</span>
+          <div class="tab-bar" id="pf-scope-bar">
+            <button type="button" data-pf-scope="Ganjil" class="tab px-2.5 py-1 text-xs">Ganjil (${esc(semGanjil.shortRange)})</button>
+            <button type="button" data-pf-scope="Genap" class="tab px-2.5 py-1 text-xs">Genap (${esc(semGenap.shortRange)})</button>
+            <button type="button" data-pf-scope="all" class="tab px-2.5 py-1 text-xs">TA ${esc(activeSem.tp)} Penuh</button>
+          </div>
+        </div>
+
+        <div id="pf-dynamic"></div>`,
+      footer: `<button type="button" class="btn btn-ghost" data-close>Tutup</button>
+               <button type="button" class="btn btn-primary" data-edit>${icon('pencil', 'h-4 w-4')} Ubah Biodata</button>`,
+    });
+
+    function drawProfileScope() {
+      const sum = E.summary(s.id, scope);
+      const att = sortDesc(E.filterByScope(DB.byStudent('attendance', s.id), scope));
+      const rlogs = sortDesc(E.filterByScope(DB.byStudent('restorativeLogs', s.id), scope));
+      const jr = sortDesc(E.filterByScope(DB.byStudent('characterJournals', s.id), scope));
+      const comms = sortDesc(E.filterByScope(DB.byStudent('parentComms', s.id), scope));
+      const gwLogsAll = gwp ? [
+        ...DB.byMentee('gwAcademic', gwp.id).map((x) => ({ tanggal: x.tanggal, jenis: `Akademik (${x.mapel})`, isi: `${x.kendala} — Tindak lanjut: ${x.tindakLanjut}`, status: x.status })),
+        ...DB.byMentee('gwCompetency', gwp.id).map((x) => ({ tanggal: x.tanggal, jenis: `Kompetensi (${x.aspek})`, isi: `${x.kegiatan} — Capaian: ${x.capaian}`, status: 'Tercatat' })),
+        ...DB.byMentee('gwCollab', gwp.id).map((x) => ({ tanggal: x.tanggal, jenis: `Koordinasi (${x.mitra})`, isi: `${x.pokokBahasan} — Tindak lanjut: ${x.tindakLanjut}`, status: x.status })),
+      ].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal))) : [];
+      const gwLogs = E.filterByScope(gwLogsAll, scope);
+
+      const tabs = {
+        presensi: {
+          label: 'Presensi', n: att.length,
+          html: att.length
+            ? `<div class="flex flex-wrap gap-1.5">${att.map((a) => `<span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1 text-xs">${esc(fmtDate(a.tanggal))} ${attPill(a.status)}</span>`).join('')}</div>`
+            : '<p class="py-6 text-center text-sm text-slate-400">Belum terdapat catatan presensi pada periode ini.</p>',
+        },
+        tindak: {
+          label: 'Pembinaan', n: rlogs.length,
+          html: `<ul class="space-y-2">${rlogs.length ? rlogs.map((r) => item(`
+            <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs text-slate-500">${esc(fmtDate(r.tanggal))}</span>${pill(r.status)}</div>
+            <p><b>Permasalahan:</b> ${esc(r.pemicu)}</p><p class="mt-1"><b>Kesepakatan:</b> ${esc(r.kesepakatan)}</p>`)).join('') : emptyLi('Belum terdapat catatan pembinaan pada periode ini.')}</ul>`,
+        },
+        jurnal: {
+          label: 'Jurnal', n: jr.length,
+          html: `<ul class="space-y-2">${jr.length ? jr.map((j) => item(`
+            <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs text-slate-500">${esc(fmtDate(j.tanggal))}</span>${pill(j.kategori)}</div><p>${esc(j.catatan)}</p>`)).join('') : emptyLi('Belum terdapat catatan jurnal pada periode ini.')}</ul>`,
+        },
+        komunikasi: {
+          label: 'Komunikasi', n: comms.length,
+          html: `<ul class="space-y-2">${comms.length ? comms.map((c) => item(`
+            <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs text-slate-500">${esc(fmtDate(c.tanggal))} · ${esc(c.via)}</span><span class="text-xs font-bold text-brand">${esc(c.jenis)}</span></div><p>${esc(c.ringkasanHasil)}</p>`)).join('') : emptyLi('Belum terdapat riwayat komunikasi pada periode ini.')}</ul>`,
+        },
+        guruwali: {
+          label: 'Guru Wali', n: gwLogs.length,
+          html: `
+            ${gwp ? `
+              <div class="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-bold text-slate-900">Terdaftar dalam Tugas Guru Wali · Gaya Belajar: ${esc(gwp.gayaBelajar)}</span>
+                  ${pill(gwp.tingkatBimbingan)}
+                </div>
+                ${gwp.minatBakat ? `<div class="mt-1"><b>Minat dan Bakat:</b> ${esc(gwp.minatBakat)}</div>` : ''}
+                ${gwp.targetSemester ? `<div class="mt-0.5"><b>Target Semester:</b> ${esc(gwp.targetSemester)}</div>` : ''}
+              </div>` : ''}
+            <ul class="space-y-2">${gwLogs.length ? gwLogs.map((g) => item(`
+              <div class="mb-1 flex items-center justify-between gap-2"><span class="text-xs font-semibold text-slate-600">${esc(fmtDate(g.tanggal))} · ${esc(g.jenis)}</span>${pill(g.status)}</div>
+              <p>${esc(g.isi)}</p>`)).join('') : emptyLi('Belum terdapat catatan pendampingan Guru Wali pada periode ini.')}</ul>`,
+        },
+      };
+
+      m.$$('[data-pf-scope]').forEach((b) => b.classList.toggle('active', b.dataset.pfScope === scope));
+
+      m.$('#pf-dynamic').innerHTML = `
+        <div class="mt-3 grid grid-cols-4 gap-2">
           ${box('Hadir', sum.H, 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-600/20')}
           ${box('Sakit', sum.S, 'bg-sky-50 text-sky-800 ring-1 ring-inset ring-sky-600/20')}
           ${box('Izin', sum.I, 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-600/20')}
           ${box('Alpa', sum.A, 'bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/20')}
         </div>
-
         <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           ${E.lightBadge(sum.A, { showHint: true })}
           <span class="text-slate-600">Persentase Kehadiran: <b class="font-mono text-slate-900">${sum.pct === null ? '-' : sum.pct + '%'}</b></span>
         </div>
-
         <div class="tab-bar mt-4 w-full overflow-x-auto" role="tablist">
           ${Object.entries(tabs).map(([k, t]) => `<button type="button" role="tab" class="tab whitespace-nowrap" data-tab="${k}">${t.label} <span class="font-mono text-xs opacity-70">(${t.n})</span></button>`).join('')}
         </div>
-        <div id="pf-pane" class="mt-3"></div>`,
-      footer: `<button type="button" class="btn btn-ghost" data-close>Tutup</button>
-               <button type="button" class="btn btn-primary" data-edit>${icon('pencil', 'h-4 w-4')} Ubah Biodata</button>`,
-    });
+        <div id="pf-pane" class="mt-3"></div>`;
 
-    const show = (k) => {
-      m.$('#pf-pane').innerHTML = tabs[k].html;
-      m.$$('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === k));
-    };
-    m.$$('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+      const show = (k) => {
+        curTab = tabs[k] ? k : 'presensi';
+        m.$('#pf-pane').innerHTML = tabs[curTab].html;
+        m.$$('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === curTab));
+      };
+      m.$$('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+      show(curTab);
+    }
+
+    m.$$('[data-pf-scope]').forEach((b) => b.addEventListener('click', () => {
+      scope = b.dataset.pfScope;
+      drawProfileScope();
+    }));
     m.$('[data-edit]').addEventListener('click', () => { m.close(); TW.Views.students.openForm(s.id); });
-    show(tabs[initialTab] ? initialTab : 'presensi');
+    drawProfileScope();
     return m;
   }
 
