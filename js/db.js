@@ -29,8 +29,8 @@ TW.DB = (() => {
     gwAcademic: ['id', 'tanggal', 'menteeId', 'mapel', 'kendala', 'tindakLanjut', 'status'],
     gwCompetency: ['id', 'tanggal', 'menteeId', 'aspek', 'kegiatan', 'capaian'],
     gwCollab: ['id', 'tanggal', 'menteeId', 'mitra', 'pokokBahasan', 'tindakLanjut', 'status'],
-    gwPrograms: ['id', 'periode', 'kegiatan', 'tupoksi', 'jadwal', 'status', 'buktiFisik'],
-    kasPrograms: ['id', 'nama', 'tipe', 'frekuensi', 'nominal', 'periodeMulai', 'batasPersetujuan', 'bebasIds', 'status', 'catatan', 'updatedAt'],
+    gwPrograms: ['id', 'semester', 'periode', 'kegiatan', 'tupoksi', 'jadwal', 'status', 'buktiFisik'],
+    kasPrograms: ['id', 'semester', 'nama', 'tipe', 'frekuensi', 'nominal', 'periodeMulai', 'batasPersetujuan', 'bebasIds', 'status', 'catatan', 'updatedAt'],
     kasDues: ['id', 'tanggal', 'programId', 'studentId', 'periodeKey', 'labelPeriode', 'nominal', 'status', 'metode', 'dicatatOleh', 'catatan', 'updatedAt'],
     kasLedger: ['id', 'tanggal', 'jenis', 'kategori', 'uraian', 'nominal', 'metode', 'statusPersetujuan', 'buktiRef', 'dicatatOleh', 'disetujuiOleh', 'catatan', 'updatedAt'],
     kasClosings: ['id', 'bulan', 'saldoAwal', 'totalMasuk', 'totalKeluar', 'saldoAkhir', 'status', 'diajukanOleh', 'disahkanOleh', 'tanggalSah', 'catatan', 'updatedAt'],
@@ -41,6 +41,7 @@ TW.DB = (() => {
 
   const PUBLIC_META_KEYS = [
     'instansi', 'sekolah', 'npsn', 'alamatSekolah', 'kelas', 'tahunAjaran',
+    'tahunPelajaran', 'semester',
     'namaWali', 'nipWali', 'mapelWali', 'fotoWali', 'namaKepsek', 'nipKepsek',
     'logoInstansi', 'logoSekolah', 'theme', 'sidebarMode',
     'nomorSkGuruWali', 'tanggalSkGuruWali',
@@ -67,10 +68,12 @@ TW.DB = (() => {
       status: ['Proses', 'Selesai'],
     },
     gwPrograms: {
+      semester: ['Ganjil', 'Genap'],
       tupoksi: ['Pemetaan Murid', 'Pendampingan Akademik', 'Kompetensi & Karakter', 'Koordinasi & Mediasi', 'Evaluasi & Pelaporan'],
       status: ['Terencana', 'Berjalan', 'Terlaksana'],
     },
     kasPrograms: {
+      semester: ['Ganjil', 'Genap', 'Tahunan'],
       tipe: ['Rutin', 'Insidental'],
       frekuensi: ['Mingguan', 'Bulanan', 'Sekali'],
       status: ['Aktif', 'Selesai'],
@@ -102,7 +105,9 @@ TW.DB = (() => {
     npsn: C.NPSN || '',
     alamatSekolah: C.ALAMAT_SEKOLAH || '',
     kelas: C.KELAS || 'VII-A',
-    tahunAjaran: C.TAHUN_AJARAN || '2026/2027 · Ganjil',
+    tahunPelajaran: C.TAHUN_PELAJARAN || '2026/2027',
+    semester: C.SEMESTER === 'Genap' ? 'Genap' : 'Ganjil',
+    tahunAjaran: C.TAHUN_AJARAN || '2026/2027 · Semester Ganjil',
     namaWali: C.NAMA_WALI || 'Wali Kelas, S.Pd.',
     nipWali: C.NIP_WALI || '',
     mapelWali: C.MAPEL_WALI || 'Guru Mata Pelajaran & Wali Kelas',
@@ -124,16 +129,43 @@ TW.DB = (() => {
   let settings = null;
   let deletedIds = [];
   let syncTimer = null;
+  let viewSemesterOverride = null;
+
+  function normalizeAcademicSettings(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    const [y1, y2] = U.parseTahunPelajaran(obj.tahunPelajaran || obj.tahunAjaran || C.TAHUN_PELAJARAN || '2026/2027');
+    const tp = `${y1}/${y2}`;
+    let sem = 'Ganjil';
+    if (obj.semester === 'Genap' || obj.semester === 'Ganjil') {
+      sem = obj.semester;
+    } else if (/genap/i.test(String(obj.tahunAjaran || ''))) {
+      sem = 'Genap';
+    }
+    obj.tahunPelajaran = tp;
+    obj.semester = sem;
+    obj.tahunAjaran = U.semesterInfo(sem, tp).formalLabel;
+    return obj;
+  }
 
   /* ------------------------------ DATA AWAL ------------------------------ */
-  function buildDefaultPrograms() {
-    return [
-      { id: 'gwp1', periode: 'Awal Semester', kegiatan: 'Identifikasi dan pemetaan profil belajar, minat-bakat, serta kerentanan peserta didik binaan', tupoksi: 'Pemetaan Murid', jadwal: 'Juli – Agustus', status: 'Terlaksana', buktiFisik: 'Dokumen Profil Peserta Didik Binaan' },
-      { id: 'gwp2', periode: 'Bulanan', kegiatan: 'Konsultasi akademik berkala dan pemantauan ketuntasan belajar mata pelajaran', tupoksi: 'Pendampingan Akademik', jadwal: 'Minggu ke-2 setiap bulan', status: 'Berjalan', buktiFisik: 'Jurnal Pendampingan Akademik' },
-      { id: 'gwp3', periode: 'Bulanan', kegiatan: 'Pembinaan karakter disiplin positif, pembiasaan baik, serta pengembangan minat dan bakat', tupoksi: 'Kompetensi & Karakter', jadwal: 'Minggu ke-4 setiap bulan', status: 'Berjalan', buktiFisik: 'Catatan Perkembangan Karakter & Minat' },
-      { id: 'gwp4', periode: 'Insidental / Berkala', kegiatan: 'Konferensi kasus dan koordinasi bersama Guru Mata Pelajaran, Guru BK, Wali Kelas, serta Orang Tua', tupoksi: 'Koordinasi & Mediasi', jadwal: 'Sesuai kebutuhan & tengah semester', status: 'Berjalan', buktiFisik: 'Notula & Log Koordinasi Kolaboratif' },
-      { id: 'gwp5', periode: 'Akhir Semester', kegiatan: 'Penyusunan laporan capaian pendampingan peserta didik kepada Kepala Satuan Pendidikan (Ekuivalensi 2 JP)', tupoksi: 'Evaluasi & Pelaporan', jadwal: 'Desember / Juni', status: 'Terencana', buktiFisik: 'Laporan Kinerja Guru Wali disahkan Kepala Sekolah' },
+  function buildDefaultPrograms(onlySem = null) {
+    const ganjil = [
+      { id: 'gwp1', semester: 'Ganjil', periode: 'Awal Semester Ganjil', kegiatan: 'Identifikasi dan pemetaan profil belajar, minat-bakat, serta kerentanan peserta didik binaan', tupoksi: 'Pemetaan Murid', jadwal: 'Juli – Agustus', status: 'Terlaksana', buktiFisik: 'Dokumen Profil Peserta Didik Binaan' },
+      { id: 'gwp2', semester: 'Ganjil', periode: 'Bulanan (Ganjil)', kegiatan: 'Konsultasi akademik berkala dan pemantauan ketuntasan belajar mata pelajaran', tupoksi: 'Pendampingan Akademik', jadwal: 'Minggu ke-2 (Jul–Des)', status: 'Berjalan', buktiFisik: 'Jurnal Pendampingan Akademik' },
+      { id: 'gwp3', semester: 'Ganjil', periode: 'Bulanan (Ganjil)', kegiatan: 'Pembinaan karakter disiplin positif, pembiasaan baik, serta pengembangan minat dan bakat', tupoksi: 'Kompetensi & Karakter', jadwal: 'Minggu ke-4 (Jul–Des)', status: 'Berjalan', buktiFisik: 'Catatan Perkembangan Karakter & Minat' },
+      { id: 'gwp4', semester: 'Ganjil', periode: 'Tengah Semester Ganjil', kegiatan: 'Konferensi kasus dan koordinasi bersama Guru Mata Pelajaran, Guru BK, Wali Kelas, serta Orang Tua', tupoksi: 'Koordinasi & Mediasi', jadwal: 'September – Oktober', status: 'Berjalan', buktiFisik: 'Notula & Log Koordinasi Kolaboratif' },
+      { id: 'gwp5', semester: 'Ganjil', periode: 'Akhir Semester Ganjil', kegiatan: 'Penyusunan laporan capaian pendampingan peserta didik Semester Ganjil kepada Kepala Satuan Pendidikan (Ekuivalensi 2 JP)', tupoksi: 'Evaluasi & Pelaporan', jadwal: 'Desember', status: 'Terencana', buktiFisik: 'Laporan Kinerja Guru Wali Semester Ganjil' },
     ];
+    const genap = [
+      { id: 'gwp6', semester: 'Genap', periode: 'Awal Semester Genap', kegiatan: 'Evaluasi hasil rapor Semester Ganjil dan penyegaran target belajar peserta didik binaan di Semester Genap', tupoksi: 'Pemetaan Murid', jadwal: 'Januari – Februari', status: 'Terencana', buktiFisik: 'Lembar Evaluasi & Target Semester Genap' },
+      { id: 'gwp7', semester: 'Genap', periode: 'Bulanan (Genap)', kegiatan: 'Pendampingan ketuntasan akademik, pengayaan, dan persiapan asesmen sumatif akhir tahun', tupoksi: 'Pendampingan Akademik', jadwal: 'Minggu ke-2 (Jan–Jun)', status: 'Terencana', buktiFisik: 'Jurnal Pendampingan Akademik Genap' },
+      { id: 'gwp8', semester: 'Genap', periode: 'Bulanan (Genap)', kegiatan: 'Penguatan karakter kemandirian, kepemimpinan siswa, serta pemetaan karier/studi lanjut', tupoksi: 'Kompetensi & Karakter', jadwal: 'Minggu ke-4 (Jan–Jun)', status: 'Terencana', buktiFisik: 'Portofolio Karakter & Minat Bakat' },
+      { id: 'gwp9', semester: 'Genap', periode: 'Tengah Semester Genap', kegiatan: 'Koordinasi lintas pihak bersama Guru Mapel, Guru BK, dan Orang Tua terkait kesiapan kenaikan kelas/kelulusan', tupoksi: 'Koordinasi & Mediasi', jadwal: 'Maret – April', status: 'Terencana', buktiFisik: 'Notula Koordinasi Semester Genap' },
+      { id: 'gwp10', semester: 'Genap', periode: 'Akhir Semester Genap', kegiatan: 'Penyusunan laporan akhir tahun capaian pendampingan peserta didik kepada Kepala Satuan Pendidikan (Ekuivalensi 2 JP)', tupoksi: 'Evaluasi & Pelaporan', jadwal: 'Juni', status: 'Terencana', buktiFisik: 'Laporan Kinerja Guru Wali Semester Genap' },
+    ];
+    if (onlySem === 'Ganjil') return ganjil;
+    if (onlySem === 'Genap') return genap;
+    return [...ganjil, ...genap];
   }
 
   function buildSeed() {
@@ -216,6 +248,7 @@ TW.DB = (() => {
     const kasPrograms = [
       {
         id: 'kp1',
+        semester: 'Ganjil',
         nama: 'Kas Rutin Mingguan',
         tipe: 'Rutin',
         frekuensi: 'Mingguan',
@@ -224,12 +257,13 @@ TW.DB = (() => {
         batasPersetujuan: 100000,
         bebasIds: '',
         status: 'Aktif',
-        catatan: 'Iuran kas mingguan kelas untuk perlengkapan, kebersihan, dan dana sosial siswa.',
+        catatan: 'Iuran kas mingguan kelas Semester Ganjil untuk perlengkapan, kebersihan, dan dana sosial siswa.',
         updatedAt: new Date().toISOString(),
       },
       {
         id: 'kp2',
-        nama: 'Dana Kegiatan Semester',
+        semester: 'Ganjil',
+        nama: 'Dana Kegiatan Semester Ganjil',
         tipe: 'Insidental',
         frekuensi: 'Sekali',
         nominal: 15000,
@@ -237,7 +271,21 @@ TW.DB = (() => {
         batasPersetujuan: 100000,
         bebasIds: '',
         status: 'Aktif',
-        catatan: 'Dana iuran kegiatan kelas & class meeting akhir semester.',
+        catatan: 'Dana iuran kegiatan kelas & class meeting akhir Semester Ganjil.',
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: 'kp3',
+        semester: 'Genap',
+        nama: 'Kas Rutin Mingguan',
+        tipe: 'Rutin',
+        frekuensi: 'Mingguan',
+        nominal: 5000,
+        periodeMulai: '2027-01',
+        batasPersetujuan: 100000,
+        bebasIds: '',
+        status: 'Aktif',
+        catatan: 'Iuran kas mingguan kelas Semester Genap TA 2026/2027.',
         updatedAt: new Date().toISOString(),
       },
     ];
@@ -414,7 +462,18 @@ TW.DB = (() => {
       }).filter((r) => r && r.menteeId);
     });
 
-    if (!Array.isArray(raw?.gwPrograms)) out.gwPrograms = buildDefaultPrograms();
+    if (!Array.isArray(raw?.gwPrograms)) {
+      out.gwPrograms = buildDefaultPrograms();
+    } else {
+      const hadSemAttr = out.gwPrograms.some((p) => p.semester === 'Ganjil' || p.semester === 'Genap');
+      out.gwPrograms = out.gwPrograms.map((p) => ({
+        ...p,
+        semester: p.semester === 'Genap' ? 'Genap' : 'Ganjil',
+      }));
+      if (!hadSemAttr && out.gwPrograms.length > 0) {
+        out.gwPrograms.push(...buildDefaultPrograms('Genap'));
+      }
+    }
 
     const toNum = (v) => {
       const n = Number(v);
@@ -425,19 +484,24 @@ TW.DB = (() => {
       return String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
     };
 
-    out.kasPrograms = out.kasPrograms.map((p) => ({
-      ...p,
-      nama: String(p.nama || 'Iuran Kas').trim(),
-      tipe: ENUMS.kasPrograms.tipe.includes(p.tipe) ? p.tipe : 'Rutin',
-      frekuensi: ENUMS.kasPrograms.frekuensi.includes(p.frekuensi) ? p.frekuensi : 'Mingguan',
-      nominal: toNum(p.nominal),
-      periodeMulai: /^\d{4}-\d{2}$/.test(String(p.periodeMulai || '')) ? String(p.periodeMulai) : U.thisMonth(),
-      batasPersetujuan: toNum(p.batasPersetujuan),
-      bebasIds: [...new Set(parseIds(p.bebasIds))].join(','),
-      status: p.status === 'Selesai' ? 'Selesai' : 'Aktif',
-      catatan: String(p.catatan || ''),
-      updatedAt: String(p.updatedAt || ''),
-    }));
+    out.kasPrograms = out.kasPrograms.map((p) => {
+      const pm = /^\d{4}-\d{2}$/.test(String(p.periodeMulai || '')) ? String(p.periodeMulai) : U.thisMonth();
+      const sem = ENUMS.kasPrograms.semester.includes(p.semester) ? p.semester : U.semesterFromDate(pm);
+      return {
+        ...p,
+        semester: sem,
+        nama: String(p.nama || 'Iuran Kas').trim(),
+        tipe: ENUMS.kasPrograms.tipe.includes(p.tipe) ? p.tipe : 'Rutin',
+        frekuensi: ENUMS.kasPrograms.frekuensi.includes(p.frekuensi) ? p.frekuensi : 'Mingguan',
+        nominal: toNum(p.nominal),
+        periodeMulai: pm,
+        batasPersetujuan: toNum(p.batasPersetujuan),
+        bebasIds: [...new Set(parseIds(p.bebasIds))].join(','),
+        status: p.status === 'Selesai' ? 'Selesai' : 'Aktif',
+        catatan: String(p.catatan || ''),
+        updatedAt: String(p.updatedAt || ''),
+      };
+    });
 
     out.kasDues = out.kasDues.map((d) => ({
       ...d,
@@ -509,8 +573,9 @@ TW.DB = (() => {
       if (!settings.logoInstansi && C.LOGO_INSTANSI) settings.logoInstansi = C.LOGO_INSTANSI;
       if (!settings.logoSekolah && C.LOGO_SEKOLAH) settings.logoSekolah = C.LOGO_SEKOLAH;
       if (!settings.fotoWali && C.FOTO_WALI) settings.fotoWali = C.FOTO_WALI;
+      normalizeAcademicSettings(settings);
     } catch (_) {
-      settings = { ...DEFAULT_SETTINGS };
+      settings = normalizeAcademicSettings({ ...DEFAULT_SETTINGS });
     }
     try {
       deletedIds = JSON.parse(localStorage.getItem(DELETED_KEY)) || [];
@@ -581,7 +646,7 @@ TW.DB = (() => {
 
   const getSettings = () => ({ ...settings });
   function saveSettings(patch, { sync = true } = {}) {
-    settings = { ...settings, ...patch };
+    settings = normalizeAcademicSettings({ ...settings, ...patch });
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch (_) {
@@ -590,6 +655,28 @@ TW.DB = (() => {
     const touchedPublicMeta = Object.keys(patch || {}).some((k) => PUBLIC_META_KEYS.includes(k));
     if (sync && touchedPublicMeta) scheduleAutoSync();
     return getSettings();
+  }
+
+  function getActiveSemester() {
+    const tp = settings?.tahunPelajaran || C.TAHUN_PELAJARAN || '2026/2027';
+    const sem = (isBendaharaRole() && viewSemesterOverride) ? viewSemesterOverride : (settings?.semester || 'Ganjil');
+    return U.semesterInfo(sem, tp);
+  }
+
+  function getBothSemesters() {
+    const tp = settings?.tahunPelajaran || C.TAHUN_PELAJARAN || '2026/2027';
+    return [U.semesterInfo('Ganjil', tp), U.semesterInfo('Genap', tp)];
+  }
+
+  function switchActiveSemester(semId) {
+    const nextSem = semId === 'Genap' ? 'Genap' : 'Ganjil';
+    if (isBendaharaRole()) {
+      viewSemesterOverride = nextSem;
+      return getActiveSemester();
+    }
+    viewSemesterOverride = null;
+    saveSettings({ semester: nextSem });
+    return getActiveSemester();
   }
 
   /* ----------------------------- AUTENTIKASI ----------------------------- */
@@ -1170,7 +1257,10 @@ TW.DB = (() => {
   }
 
   function getKasApprovalLimit() {
-    const routine = db.kasPrograms.find((p) => p.status === 'Aktif' && p.tipe === 'Rutin') || db.kasPrograms[0];
+    const semId = getActiveSemester().id;
+    const routine = db.kasPrograms.find((p) => p.status === 'Aktif' && p.tipe === 'Rutin' && (p.semester === semId || p.semester === 'Tahunan'))
+      || db.kasPrograms.find((p) => p.status === 'Aktif' && p.tipe === 'Rutin')
+      || db.kasPrograms[0];
     return routine ? Math.max(0, Number(routine.batasPersetujuan) || 0) : 100000;
   }
 
@@ -1186,12 +1276,13 @@ TW.DB = (() => {
     const frekuensi = tipe === 'Insidental'
       ? 'Sekali'
       : (ENUMS.kasPrograms.frekuensi.includes(data.frekuensi) ? data.frekuensi : 'Mingguan');
-    const periodeMulai = /^\d{4}-\d{2}$/.test(String(data.periodeMulai || '')) ? String(data.periodeMulai) : U.thisMonth();
+    const periodeMulai = /^\d{4}-\d{2}$/.test(String(data.periodeMulai || '')) ? String(data.periodeMulai) : getActiveSemester().startMonth;
+    const semester = ENUMS.kasPrograms.semester.includes(data.semester) ? data.semester : getActiveSemester().id;
     const batasPersetujuan = Math.max(0, Math.round(Number(data.batasPersetujuan) || 0));
     const bebasIds = parseIdList(data.bebasIds).join(',');
     const status = data.status === 'Selesai' ? 'Selesai' : 'Aktif';
     const catatan = String(data.catatan || '').trim();
-    const payload = { nama, tipe, frekuensi, nominal, periodeMulai, batasPersetujuan, bebasIds, status, catatan, updatedAt: new Date().toISOString() };
+    const payload = { semester, nama, tipe, frekuensi, nominal, periodeMulai, batasPersetujuan, bebasIds, status, catatan, updatedAt: new Date().toISOString() };
 
     if (id) {
       const existing = byId('kasPrograms', id);
@@ -1914,6 +2005,7 @@ TW.DB = (() => {
 
   return {
     SCHEMA, TABLES, KAS_TABLES, BENDAHARA_WRITABLE, ENUMS, load, save, getSettings, saveSettings,
+    getActiveSemester, getBothSemesters, switchActiveSemester,
     getStaffRole, getActorLabel, isBendaharaRole,
     authenticateAdmin, authenticateBendahara, updateAdminCredentials, updateBendaharaCredentials,
     logoutAdminSession, verifyLocalAdminLogin, verifyLocalBendaharaLogin,
