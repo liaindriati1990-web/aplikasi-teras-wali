@@ -298,7 +298,7 @@ TW.Auth = (() => {
         onSuccess({ role: 'admin', justLoggedIn: true, isDefaultPassword: !!res.isDefaultPassword });
       } catch (ex) {
         const msg = String(ex?.message || '');
-        const isInfraErr = /Koneksi ke Google Apps Script gagal|versi lama|Respons server|kode status HTTP|akhiran "\/dev"/i.test(msg);
+        const isInfraErr = /Koneksi ke Google Apps Script gagal|versi lama|masih menjalankan kode|Respons server|kode status HTTP|akhiran "\/dev"/i.test(msg);
         if (!isInfraErr) {
           recordFail('admin');
           $('#au-pin').value = '';
@@ -336,7 +336,7 @@ TW.Auth = (() => {
         onSuccess({ role: 'bendahara', justLoggedIn: true, isDefaultPassword: !!res.isDefaultPassword });
       } catch (ex) {
         const msg = String(ex?.message || '');
-        const isInfraErr = /Koneksi ke Google Apps Script gagal|versi lama|Respons server|kode status HTTP|akhiran "\/dev"|dinonaktifkan/i.test(msg);
+        const isInfraErr = /Koneksi ke Google Apps Script gagal|versi lama|masih menjalankan kode|Respons server|kode status HTTP|akhiran "\/dev"|dinonaktifkan/i.test(msg);
         if (!isInfraErr) {
           recordFail('bendahara');
           $('#au-ben-pass').value = '';
