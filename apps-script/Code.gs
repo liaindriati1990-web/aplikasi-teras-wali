@@ -1,10 +1,12 @@
 /**
  * TerasWali v2.4 — Layanan Backend Google Apps Script
  *
- * Prosedur Pemasangan:
+ * Prosedur Pemasangan / Pembaruan:
  * 1. Buka Google Sheets → Ekstensi → Apps Script → salin seluruh kode ini.
  * 2. (Opsional) Isi SECRET_TOKEN apabila memerlukan kunci tambahan selain sesi login server.
- * 3. Deploy → Manage deployments → Edit → Version: New version → Deploy (Web App):
+ * 3. Deploy:
+ *    - Pemasangan baru: Deploy → New deployment → Web app
+ *    - Pembaruan versi: Deploy → Manage deployments → Edit → Version: New version → Deploy
  *    - Execute as: Me
  *    - Who has access: Anyone
  * 4. Salin URL "/exec" ke menu Pengaturan → Akun & Koneksi atau js/config.js.
@@ -13,11 +15,15 @@
  * - Autentikasi multi-peran di server: Wali Kelas (`admin`) dan Bendahara Kelas (`bendahara`)
  *   menggunakan PropertiesService + SHA-256 + Lockout terpisah.
  * - Token sesi berbatas waktu (CacheService, 6 jam) melindungi akses baca/tulis spreadsheet.
+ * - `publicMeta`: hanya mengirimkan identitas publik satuan pendidikan untuk halaman login.
+ * - `studentAuth` & `studentRefresh`: verifikasi peserta didik di server, isolasi data pribadi,
+ *   serta ringkasan transparansi & iuran kas pribadi siswa.
+ * - `submitCurhat`: penambahan baris aman tanpa menimpa tabel lain, dilengkapi LockService.
+ * - `syncUp`: penggabungan pesan konseling masuk serta penghapusan selektif berbasis `deletedIds`.
  * - Isolasi hak akses Bendahara: pada `syncDown`, Bendahara hanya menerima daftar siswa ringkas
  *   (tanpa kodeAkses, portalUser, waOrtu, catatanKhusus) serta tabel kas; pada `syncUp`, Bendahara
  *   hanya dapat menulis tabel kas (`kasDues`, `kasLedger`, `kasClosings`) dengan penggabungan per ID
  *   dan perlindungan bulan berstatus `Terkunci`.
- * - `studentAuth` & `studentRefresh` menyertakan ringkasan transparansi & iuran kas pribadi siswa.
  */
 
 var SECRET_TOKEN = '';
@@ -35,6 +41,7 @@ var SESSION_TTL_SEC = 21600; // 6 jam
 
 var PUBLIC_META_KEYS = [
   'instansi', 'sekolah', 'npsn', 'alamatSekolah', 'kelas', 'tahunAjaran',
+  'tahunPelajaran', 'semester',
   'namaWali', 'nipWali', 'mapelWali', 'fotoWali', 'namaKepsek', 'nipKepsek',
   'logoInstansi', 'logoSekolah', 'theme', 'sidebarMode',
   'nomorSkGuruWali', 'tanggalSkGuruWali',
@@ -55,12 +62,13 @@ function doGet(e) {
       return json({
         ok: true,
         app: 'TerasWali',
-        version: '2.4.0',
+        version: '2.5.0',
         method: 'GET',
         hasToken: !!SECRET_TOKEN,
         serverAuth: true,
         supportsPortalUser: true,
-        supportsBendahara: true
+        supportsBendahara: true,
+        supportsSemesters: true
       });
     }
 
@@ -90,12 +98,13 @@ function doPost(e) {
       return json({
         ok: true,
         app: 'TerasWali',
-        version: '2.4.0',
+        version: '2.5.0',
         method: 'POST',
         hasToken: !!SECRET_TOKEN,
         serverAuth: true,
         supportsPortalUser: true,
-        supportsBendahara: true
+        supportsBendahara: true,
+        supportsSemesters: true
       });
     }
 
@@ -468,6 +477,7 @@ function buildStudentPortalData_(ss, matched) {
   var kasPrograms = readTableObjects_(ss, 'kasPrograms').map(function (p) {
     return {
       id: p.id,
+      semester: p.semester || '',
       nama: p.nama,
       tipe: p.tipe,
       frekuensi: p.frekuensi,
