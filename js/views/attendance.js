@@ -5,24 +5,26 @@ TW.Views = TW.Views || {};
 TW.Views.attendance = {
   title: 'Presensi Harian',
   render(root, params = {}) {
-    const { esc, today, fmtDate, initials } = TW.Utils;
+    const { esc, today, fmtDate, initials, inSemester, semesterFromDate } = TW.Utils;
     const { icon, ATT, pageHeadHTML } = TW.UI;
     const DB = TW.DB;
+    const E = TW.Engine;
+    const sem = E.activeSemester();
 
-    const st = { date: params.tanggal || today(), draft: {}, hasSaved: false, dirty: false };
+    const st = { date: params.tanggal || E.defaultDate(sem), draft: {}, hasSaved: false, dirty: false };
 
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'calendar-check-2',
-        badge: 'Pencatatan Presensi Tervalidasi',
+        badge: `Presensi · ${sem.label}`,
         title: 'Presensi Harian Kelas',
-        subtitle: 'Menampilkan peserta didik berstatus Aktif. Penyimpanan ulang pada tanggal yang sama akan memperbarui catatan.',
+        subtitle: `Periode aktif: <b>${esc(sem.label)}</b> (${esc(sem.rangeLabel)}). Penyimpanan ulang pada tanggal yang sama memperbarui catatan.`,
       })}
       <div class="card mb-4 overflow-hidden">
         <div class="band-brand flex flex-col gap-3 p-3.5 sm:flex-row sm:items-end">
           <div class="sm:w-56"><label class="label" for="at-date">Tanggal Presensi</label><input id="at-date" type="date" class="input font-mono text-xs" value="${st.date}"></div>
           <div class="flex flex-1 flex-wrap gap-2">
-            <button class="btn btn-ghost" id="at-today">Hari Ini</button>
+            <button class="btn btn-ghost" id="at-today">${inSemester(today(), sem) ? 'Hari Ini' : `Awal ${sem.id}`}</button>
             <button class="btn btn-soft" id="at-allh">${icon('check-check', 'h-4 w-4')} Tandai Semua Hadir</button>
           </div>
         </div>
@@ -50,10 +52,12 @@ TW.Views.attendance = {
     }
 
     function drawStatus() {
+      const dateInSem = inSemester(st.date, sem);
       $('#at-status').innerHTML = (st.hasSaved
         ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">${icon('check-circle-2', 'h-4 w-4')} Data presensi tersimpan</span>`
         : `<span class="inline-flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">${icon('circle-dashed', 'h-4 w-4')} Presensi belum disimpan (bawaan: Hadir)</span>`)
         + (st.dirty ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">${icon('pencil', 'h-4 w-4')} Terdapat perubahan belum disimpan</span>` : '')
+        + (!dateInSem ? `<span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">${icon('alert-triangle', 'h-3.5 w-3.5')} Tanggal masuk Semester ${esc(semesterFromDate(st.date))} (di luar ${esc(sem.shortLabel)})</span>` : '')
         + `<span class="text-xs font-medium text-slate-600">${esc(fmtDate(st.date, true))}</span>`;
       const c = { H: 0, S: 0, I: 0, A: 0 };
       Object.values(st.draft).forEach((v) => c[v]++);
@@ -107,7 +111,7 @@ TW.Views.attendance = {
       st.date = next;
       loadDay();
     });
-    $('#at-today').addEventListener('click', () => { $('#at-date').value = today(); $('#at-date').dispatchEvent(new Event('change')); });
+    $('#at-today').addEventListener('click', () => { $('#at-date').value = E.defaultDate(sem); $('#at-date').dispatchEvent(new Event('change')); });
     $('#at-allh').addEventListener('click', () => { Object.keys(st.draft).forEach((id) => { st.draft[id] = 'H'; }); st.dirty = true; draw(); });
     $('#at-save').addEventListener('click', () => { if (DB.activeStudents().length) save(); });
 
