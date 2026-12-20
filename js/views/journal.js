@@ -5,33 +5,45 @@ TW.Views = TW.Views || {};
 TW.Views.journal = {
   title: 'Jurnal & Layanan Konseling',
   tab: 'jurnal',
+  scope: 'semester',
   jFilter: { sid: '', kat: '' },
   cFilter: 'Semua',
   editingJournalId: null,
 
   render(root, params = {}) {
-    const { esc, today, fmtDate, sortDesc } = TW.Utils;
+    const { esc, fmtDate, sortDesc } = TW.Utils;
     const { icon, pill, studentOptions, pageHeadHTML } = TW.UI;
     const DB = TW.DB;
     const E = TW.Engine;
     const view = this;
+    const sem = E.activeSemester();
     if (params.tab) view.tab = params.tab;
 
-    const baru = DB.all('curhatInbox').filter((c) => c.status === 'Baru').length;
+    const baru = E.filterByScope(DB.all('curhatInbox'), view.scope).filter((c) => c.status === 'Baru').length;
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'book-open-check',
-        badge: 'Pembinaan Sikap & Layanan Konseling',
+        badge: `Pembinaan & Konseling · ${sem.label}`,
         title: 'Jurnal Karakter & Layanan Konseling',
-        subtitle: 'Catatan perkembangan sikap, kedisiplinan, dan prestasi peserta didik serta kotak masuk layanan konseling.',
+        subtitle: `Catatan perkembangan sikap, prestasi, dan kotak masuk konseling (${esc(sem.rangeLabel)}).`,
       })}
-      <div class="tab-bar mb-5" role="tablist">
-        <button class="tab ${view.tab === 'jurnal' ? 'active' : ''}" data-tab="jurnal" role="tab">${icon('notebook-pen', 'h-4 w-4')} Jurnal Perkembangan</button>
-        <button class="tab ${view.tab === 'curhat' ? 'active' : ''}" data-tab="curhat" role="tab">${icon('inbox', 'h-4 w-4')} Kotak Layanan Konseling ${baru ? `<span class="nav-badge" style="margin-left:.25rem">${baru}</span>` : ''}</button>
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div class="tab-bar" role="tablist">
+          <button class="tab ${view.tab === 'jurnal' ? 'active' : ''}" data-tab="jurnal" role="tab">${icon('notebook-pen', 'h-4 w-4')} Jurnal Perkembangan</button>
+          <button class="tab ${view.tab === 'curhat' ? 'active' : ''}" data-tab="curhat" role="tab">${icon('inbox', 'h-4 w-4')} Kotak Layanan Konseling ${baru ? `<span class="nav-badge" style="margin-left:.25rem">${baru}</span>` : ''}</button>
+        </div>
+        <select id="jr-scope" class="input w-auto py-1.5 text-xs font-semibold" aria-label="Cakupan Semester">
+          <option value="semester" ${view.scope === 'semester' ? 'selected' : ''}>${esc(sem.label)}</option>
+          <option value="all" ${view.scope === 'all' ? 'selected' : ''}>Seluruh TA ${esc(sem.tp)}</option>
+        </select>
       </div>
       <div id="jr-pane" class="tab-pane-anim"></div>`;
 
     const pane = root.querySelector('#jr-pane');
+    root.querySelector('#jr-scope').addEventListener('change', (e) => {
+      view.scope = e.target.value;
+      TW.App.render({ keepScroll: true });
+    });
     root.querySelector('[role=tablist]').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
       if (!b) return;
@@ -44,7 +56,7 @@ TW.Views.journal = {
       const editing = view.editingJournalId ? DB.byId('characterJournals', view.editingJournalId) : null;
       const def = editing || {
         studentId: params.studentId || '',
-        tanggal: today(),
+        tanggal: E.defaultDate(sem),
         kategori: 'Positif',
         catatan: '',
       };
@@ -84,7 +96,7 @@ TW.Views.journal = {
       const list = pane.querySelector('#jr-list');
       const draw = () => {
         const f = view.jFilter;
-        const rows = sortDesc(DB.all('characterJournals')).filter((j) => (!f.sid || j.studentId === f.sid) && (!f.kat || j.kategori === f.kat));
+        const rows = sortDesc(E.filterByScope(DB.all('characterJournals'), view.scope)).filter((j) => (!f.sid || j.studentId === f.sid) && (!f.kat || j.kategori === f.kat));
         list.innerHTML = rows.length ? rows.map((j) => {
           const bdr = j.kategori === 'Prestasi' ? 'border-l-sky-500' : j.kategori === 'Pembinaan' ? 'border-l-amber-500' : 'border-l-emerald-500';
           return `
@@ -163,7 +175,7 @@ TW.Views.journal = {
         <div id="cf-list" class="space-y-3"></div>`;
       const list = pane.querySelector('#cf-list');
       const draw = () => {
-        const rows = sortDesc(DB.all('curhatInbox')).filter((c) => view.cFilter === 'Semua' || c.status === view.cFilter);
+        const rows = sortDesc(E.filterByScope(DB.all('curhatInbox'), view.scope)).filter((c) => view.cFilter === 'Semua' || c.status === view.cFilter);
         list.innerHTML = rows.length ? rows.map((c) => `
           <article class="card p-4 ${c.status === 'Baru' ? 'border-l-4 border-l-red-500' : ''}" data-id="${esc(c.id)}">
             <div class="flex flex-wrap items-start justify-between gap-2">
