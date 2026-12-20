@@ -4,7 +4,7 @@ TW.Views = TW.Views || {};
 
 TW.Views.dashboard = {
   title: 'Dasbor Utama',
-  zonePeriod: 'month',
+  zonePeriod: 'semester',
 
   render(root) {
     const { esc, fmtDate, today, initials } = TW.Utils;
@@ -12,9 +12,10 @@ TW.Views.dashboard = {
     const E = TW.Engine;
     const view = this;
     const cfg = TW.DB.getSettings();
+    const sem = E.activeSemester();
     const k = E.kpis();
     const z = E.zones(view.zonePeriod);
-    const trend = E.attendanceTrend(10);
+    const trend = E.attendanceTrend(10, sem);
     const watch = [...z.red, ...z.yellow].sort((a, b) => b.alpa - a.alpa);
 
     const kpi = (ico, label, value, sub, accentHex, iconBg) => `
@@ -30,7 +31,10 @@ TW.Views.dashboard = {
     const hadirVal = k.presensiTerisi
       ? `${k.hadirHariIni}<span class="text-base font-medium text-slate-400">/${k.totalAktif}</span>`
       : '<span class="text-xl text-slate-400">—</span>';
-    const hadirSub = k.presensiTerisi ? 'peserta didik tercatat hadir hari ini' : 'Presensi hari ini belum diisi';
+    const hadirLabel = k.isTodayInSemester ? 'Hadir Hari Ini' : `Hadir (${fmtDate(k.refDay)})`;
+    const hadirSub = k.presensiTerisi
+      ? `peserta didik hadir (${k.isTodayInSemester ? 'hari ini' : fmtDate(k.refDay)})`
+      : (k.isTodayInSemester ? 'Presensi hari ini belum diisi' : `Belum ada presensi di ${sem.shortLabel}`);
 
     const totalZ = Math.max(1, z.list.length);
     const pctBar = (n) => Math.round((n / totalZ) * 100);
@@ -49,20 +53,30 @@ TW.Views.dashboard = {
         <div class="mt-2 text-xs font-medium text-slate-600">${l.hint}</div>
       </div>`;
 
-    const periodLabels = { month: 'Bulan Berjalan', '30d': '30 Hari Terakhir', all: 'Seluruh Periode' };
+    const periodLabels = {
+      semester: `${sem.label} (${sem.shortRange})`,
+      month: 'Bulan Berjalan Semester',
+      '30d': '30 Hari Terakhir',
+      all: `Tahun Ajaran ${sem.tp} Penuh`,
+    };
     const avgTrendPct = trend.length ? Math.round(trend.reduce((s, d) => s + d.pct, 0) / trend.length) : null;
 
     root.innerHTML = `
       <div class="page-hero mb-5 p-5 sm:p-6">
         <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
-            <div class="glass-chip inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold">
-              ${icon('calendar', 'h-3.5 w-3.5')} ${esc(fmtDate(today(), true))}
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="glass-chip inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold">
+                ${icon('calendar', 'h-3.5 w-3.5')} ${esc(fmtDate(today(), true))}
+              </div>
+              <div class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/25 px-3 py-1 text-xs font-bold text-amber-100 ring-1 ring-inset ring-amber-300/35">
+                ${icon('calendar-range', 'h-3.5 w-3.5')} ${esc(sem.label)} · ${esc(sem.shortRange)}
+              </div>
             </div>
             <h1 class="mt-2.5 text-2xl font-extrabold text-white sm:text-3xl">Dasbor Kelas ${esc(cfg.kelas)}</h1>
-            <p class="mt-1 text-xs text-white/90 sm:text-sm">${esc(cfg.sekolah)} · Tahun Ajaran ${esc(cfg.tahunAjaran || '-')}</p>
+            <p class="mt-1 text-xs text-white/90 sm:text-sm">${esc(cfg.sekolah)} · ${esc(sem.formalLabel)} (${esc(sem.rangeLabel)})</p>
             <div class="no-print mt-4 flex flex-wrap gap-2">
-              <button class="btn glass-chip btn-sm" data-go="attendance">${icon('calendar-check-2', 'h-3.5 w-3.5')} ${k.presensiTerisi ? 'Lihat Presensi' : 'Catat Presensi'}</button>
+              <button class="btn glass-chip btn-sm" data-go="attendance">${icon('calendar-check-2', 'h-3.5 w-3.5')} ${k.presensiTerisi && k.isTodayInSemester ? 'Lihat Presensi' : 'Catat Presensi'}</button>
               <button class="btn glass-chip btn-sm" data-go="kas">${icon('wallet', 'h-3.5 w-3.5')} Kas Kelas (${esc(TW.Utils.fmtRp(k.kasSaldo))})${k.kasPending ? ` · ${k.kasPending} Menunggu` : ''}</button>
               <button class="btn glass-chip btn-sm" data-go="guruwali">${icon('compass', 'h-3.5 w-3.5')} Tugas Guru Wali (${k.dampinganAktif} Binaan)</button>
             </div>
@@ -80,24 +94,27 @@ TW.Views.dashboard = {
         </div>
       </div>
 
-      ${k.presensiTerisi === 0 ? `
+      ${!k.isTodayInSemester ? `
+      <div class="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-950">
+        <span class="flex items-center gap-2 font-medium">${icon('info', 'h-4 w-4 text-sky-700')} Anda sedang menampilkan data <b>${esc(sem.label)}</b> (${esc(sem.rangeLabel)}). Gunakan tombol Ganjil / Genap di bilah atas untuk berpindah semester.</span>
+      </div>` : (k.presensiTerisi === 0 ? `
       <div class="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/80 bg-amber-50 px-4 py-3 text-sm text-amber-950">
         <span class="flex items-center gap-2.5 font-medium">${icon('clock', 'h-4 w-4 text-amber-700')} Daftar hadir peserta didik untuk hari ini belum dicatat.</span>
         <button class="btn btn-warn btn-sm" data-go="attendance">Catat Daftar Hadir</button>
-      </div>` : ''}
+      </div>` : '')}
 
       <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         ${kpi('users', 'Peserta Didik Aktif', k.totalAktif, 'terdaftar aktif di kelas', 'var(--brand)', 'bg-slate-100 text-brand')}
-        ${kpi('user-check', 'Hadir Hari Ini', hadirVal, hadirSub, '#0284C7', 'bg-sky-100/80 text-sky-700')}
-        ${kpi('inbox', 'Pesan Konseling Baru', k.curhatBaru, 'menunggu tanggapan wali kelas', '#E11D48', 'bg-rose-100/80 text-rose-700')}
-        ${kpi('handshake', 'Pembinaan Berjalan', k.tindakAktif, 'catatan berstatus Proses', '#D97706', 'bg-amber-100/80 text-amber-700')}
+        ${kpi('user-check', hadirLabel, hadirVal, hadirSub, '#0284C7', 'bg-sky-100/80 text-sky-700')}
+        ${kpi('inbox', 'Konseling Baru', k.curhatBaru, `di ${sem.shortLabel}`, '#E11D48', 'bg-rose-100/80 text-rose-700')}
+        ${kpi('handshake', 'Pembinaan Berjalan', k.tindakAktif, `status Proses (${sem.id})`, '#D97706', 'bg-amber-100/80 text-amber-700')}
       </div>
 
       <section class="card mt-6 overflow-hidden">
         <div class="band-slate flex flex-wrap items-center justify-between gap-2 px-5 py-3">
           <div>
             <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-              ${icon('bar-chart-3', 'h-4 w-4 text-brand')} Tren Kehadiran Kelas (${trend.length} Hari Terakhir)
+              ${icon('bar-chart-3', 'h-4 w-4 text-brand')} Tren Kehadiran ${esc(sem.label)} (${trend.length} Hari Terakhir)
             </h2>
           </div>
           <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
