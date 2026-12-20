@@ -5,6 +5,7 @@ TW.Views = TW.Views || {};
 TW.Views.guruwali = {
   title: 'Tugas Guru Wali',
   tab: 'pemetaan',
+  scope: 'semester',
   mStatusFilter: 'Aktif',
   mQuery: '',
   akFilter: 'Semua',
@@ -16,7 +17,7 @@ TW.Views.guruwali = {
   editingKlId: null,
 
   render(root, params = {}) {
-    const { esc, today, fmtDate, fmtLongDate, sortDesc, initials, isValidWA } = TW.Utils;
+    const { esc, fmtDate, fmtLongDate, sortDesc, initials, isValidWA } = TW.Utils;
     const { icon, pill, menteeOptions, letterheadHTML, signatureBlockHTML, teacherAvatarHTML, printDoc } = TW.UI;
     const DB = TW.DB;
     const E = TW.Engine;
@@ -24,11 +25,13 @@ TW.Views.guruwali = {
     if (params.tab) view.tab = params.tab;
 
     const cfg = DB.getSettings();
+    const sem = E.activeSemester();
+    const defDate = E.defaultDate(sem);
     const activeMentees = DB.activeMentees();
-    const akAll = DB.all('gwAcademic');
-    const koAll = DB.all('gwCompetency');
-    const klAll = DB.all('gwCollab');
-    const progAll = DB.all('gwPrograms');
+    const akAll = E.filterByScope(DB.all('gwAcademic'), view.scope);
+    const koAll = E.filterByScope(DB.all('gwCompetency'), view.scope);
+    const klAll = E.filterByScope(DB.all('gwCollab'), view.scope);
+    const progAll = DB.all('gwPrograms').filter((p) => (p.semester || 'Ganjil') === sem.id);
 
     const kpiTile = (ico, label, val, sub, accent, tintBg) => `
       <div class="card kpi-card card-hover p-4" style="--kpi-accent:${accent}">
@@ -57,7 +60,7 @@ TW.Views.guruwali = {
                 ${icon('scale', 'h-3.5 w-3.5')} Permendikdasmen No. 11 Tahun 2025
               </span>
               <span class="rounded-full bg-amber-400/25 px-2.5 py-1 font-mono text-xs font-bold text-amber-200 ring-1 ring-inset ring-amber-300/35">
-                Ekuivalensi 2 JP / Minggu
+                ${esc(sem.label)} · 2 JP / Minggu
               </span>
             </div>
             <h1 class="mt-2.5 text-2xl font-extrabold text-white sm:text-3xl">Pelaksanaan Tugas Guru Wali</h1>
@@ -84,16 +87,28 @@ TW.Views.guruwali = {
         ${kpiTile('network', 'Log Koordinasi', klAll.length, 'koordinasi lintas pihak', '#D97706', 'bg-amber-50 text-amber-700')}
       </div>
 
-      <div class="no-print mb-5 overflow-x-auto">
-        <div class="tab-bar min-w-max" role="tablist">
-          ${TABS.map((t) => `
-            <button type="button" role="tab" class="tab ${view.tab === t.id ? 'active' : ''}" data-gw-tab="${t.id}">
-              ${icon(t.ico, 'h-4 w-4')} ${esc(t.label)}
-            </button>`).join('')}
+      <div class="no-print mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div class="overflow-x-auto">
+          <div class="tab-bar min-w-max" role="tablist">
+            ${TABS.map((t) => `
+              <button type="button" role="tab" class="tab ${view.tab === t.id ? 'active' : ''}" data-gw-tab="${t.id}">
+                ${icon(t.ico, 'h-4 w-4')} ${esc(t.label)}
+              </button>`).join('')}
+          </div>
         </div>
+        ${['akademik', 'kompetensi', 'kolaborasi'].includes(view.tab) ? `
+          <select id="gw-scope" class="input w-auto py-1.5 text-xs font-semibold" aria-label="Cakupan Semester">
+            <option value="semester" ${view.scope === 'semester' ? 'selected' : ''}>${esc(sem.label)}</option>
+            <option value="all" ${view.scope === 'all' ? 'selected' : ''}>Seluruh TA ${esc(sem.tp)}</option>
+          </select>` : ''}
       </div>
 
       <div id="gw-pane" class="tab-pane-anim"></div>`;
+
+    root.querySelector('#gw-scope')?.addEventListener('change', (e) => {
+      view.scope = e.target.value;
+      TW.App.render({ keepScroll: true });
+    });
 
     root.querySelector('[role=tablist]').addEventListener('click', (e) => {
       const b = e.target.closest('[data-gw-tab]');
@@ -244,9 +259,9 @@ TW.Views.guruwali = {
 
         cardsHost.innerHTML = rows.length ? rows.map((m) => {
           const acc = LEVEL_ACCENT[m.tingkatBimbingan] || LEVEL_ACCENT.Mandiri;
-          const nAk = DB.byMentee('gwAcademic', m.id).length;
-          const nKo = DB.byMentee('gwCompetency', m.id).length;
-          const nKl = DB.byMentee('gwCollab', m.id).length;
+          const nAk = E.filterByScope(DB.byMentee('gwAcademic', m.id), 'semester').length;
+          const nKo = E.filterByScope(DB.byMentee('gwCompetency', m.id), 'semester').length;
+          const nKl = E.filterByScope(DB.byMentee('gwCollab', m.id), 'semester').length;
           return `
             <article class="card card-hover overflow-hidden ${acc.bar} p-4 ${m.status === 'Selesai' ? 'opacity-75' : ''}">
               <div class="flex flex-wrap items-start justify-between gap-3">
@@ -392,7 +407,7 @@ TW.Views.guruwali = {
       const editing = view.editingAkId ? DB.byId('gwAcademic', view.editingAkId) : null;
       const def = editing || {
         menteeId: params.menteeId || '',
-        tanggal: today(),
+        tanggal: defDate,
         status: 'Pantau',
         mapel: '',
         kendala: '',
@@ -439,7 +454,7 @@ TW.Views.guruwali = {
 
       const list = pane.querySelector('#gwa-list');
       const draw = () => {
-        const rows = sortDesc(DB.all('gwAcademic')).filter((r) => view.akFilter === 'Semua' || r.status === view.akFilter);
+        const rows = sortDesc(E.filterByScope(DB.all('gwAcademic'), view.scope)).filter((r) => view.akFilter === 'Semua' || r.status === view.akFilter);
         list.innerHTML = rows.length ? rows.map((r) => `
           <article class="card card-hover border-l-4 ${r.status === 'Pantau' ? 'border-l-amber-500' : 'border-l-sky-500'} p-4 ${view.editingAkId === r.id ? 'ring-2 ring-amber-400' : ''}">
             <div class="flex flex-wrap items-start justify-between gap-2">
@@ -536,7 +551,7 @@ TW.Views.guruwali = {
       const editing = view.editingKoId ? DB.byId('gwCompetency', view.editingKoId) : null;
       const def = editing || {
         menteeId: params.menteeId || '',
-        tanggal: today(),
+        tanggal: defDate,
         aspek: DB.ENUMS.gwCompetency.aspek[0],
         kegiatan: '',
         capaian: '',
@@ -587,7 +602,7 @@ TW.Views.guruwali = {
 
       const list = pane.querySelector('#gwc-list');
       const draw = () => {
-        const rows = sortDesc(DB.all('gwCompetency')).filter((r) => !view.koFilter || r.aspek === view.koFilter);
+        const rows = sortDesc(E.filterByScope(DB.all('gwCompetency'), view.scope)).filter((r) => !view.koFilter || r.aspek === view.koFilter);
         list.innerHTML = rows.length ? rows.map((r) => `
           <article class="card card-hover border-l-4 ${ASPECT_BORDER[r.aspek] || 'border-l-violet-500'} p-4 ${view.editingKoId === r.id ? 'ring-2 ring-amber-400' : ''}">
             <div class="flex flex-wrap items-start justify-between gap-2">
@@ -657,7 +672,7 @@ TW.Views.guruwali = {
       const editing = view.editingKlId ? DB.byId('gwCollab', view.editingKlId) : null;
       const def = editing || {
         menteeId: params.menteeId || '',
-        tanggal: today(),
+        tanggal: defDate,
         mitra: DB.ENUMS.gwCollab.mitra[0],
         pokokBahasan: '',
         tindakLanjut: '',
@@ -709,7 +724,7 @@ TW.Views.guruwali = {
 
       const list = pane.querySelector('#gwkl-list');
       const draw = () => {
-        const rows = sortDesc(DB.all('gwCollab')).filter((r) => view.klFilter === 'Semua' || r.status === view.klFilter);
+        const rows = sortDesc(E.filterByScope(DB.all('gwCollab'), view.scope)).filter((r) => view.klFilter === 'Semua' || r.status === view.klFilter);
         list.innerHTML = rows.length ? rows.map((r) => {
           const m = DB.mentee(r.menteeId);
           return `
@@ -826,11 +841,11 @@ TW.Views.guruwali = {
 
         <div class="card p-5 sm:p-8">
           ${letterheadHTML(cfg, {
-            docTitle: 'Laporan Pelaksanaan Tugas Pendampingan Guru Wali',
-            docSubtitle: `${skInfo} · Tahun Ajaran ${esc(cfg.tahunAjaran || '-')}`,
+            docTitle: `Laporan Pelaksanaan Tugas Pendampingan Guru Wali (${sem.label})`,
+            docSubtitle: `${skInfo} · Periode: <b>${esc(sem.rangeLabel)}</b> (${esc(sem.formalLabel)})`,
           })}
 
-          <h3 class="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-800">I. Matriks Program Kerja Pendampingan Guru Wali</h3>
+          <h3 class="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-800">I. Matriks Program Kerja Pendampingan Guru Wali (${esc(sem.label)})</h3>
           <div class="scroll-x mb-6">
             <table class="tbl">
               <thead>
@@ -886,9 +901,9 @@ TW.Views.guruwali = {
                     <td class="font-semibold text-slate-900">${esc(m.nama)}</td>
                     <td class="font-mono text-xs font-semibold">${esc(m.kelas)}</td>
                     <td class="text-xs">${esc(m.gayaBelajar)} · <b>${esc(m.tingkatBimbingan)}</b></td>
-                    <td class="text-center font-mono text-xs">${DB.byMentee('gwAcademic', m.id).length}</td>
-                    <td class="text-center font-mono text-xs">${DB.byMentee('gwCompetency', m.id).length}</td>
-                    <td class="text-center font-mono text-xs">${DB.byMentee('gwCollab', m.id).length}</td>
+                    <td class="text-center font-mono text-xs">${E.filterByScope(DB.byMentee('gwAcademic', m.id), sem.id).length}</td>
+                    <td class="text-center font-mono text-xs">${E.filterByScope(DB.byMentee('gwCompetency', m.id), sem.id).length}</td>
+                    <td class="text-center font-mono text-xs">${E.filterByScope(DB.byMentee('gwCollab', m.id), sem.id).length}</td>
                   </tr>`).join('') : `<tr><td colspan="8" class="py-6 text-center text-xs text-slate-500">Belum terdapat peserta didik binaan berstatus Aktif pada Tab 1.</td></tr>`}
               </tbody>
             </table>
@@ -900,19 +915,27 @@ TW.Views.guruwali = {
       function openProgramModal(editId = null) {
         const existing = editId ? DB.byId('gwPrograms', editId) : null;
         const def = existing || {
+          semester: sem.id,
           periode: '', jadwal: '',
           tupoksi: DB.ENUMS.gwPrograms.tupoksi[0],
           status: DB.ENUMS.gwPrograms.status[0],
           kegiatan: '', buktiFisik: '',
         };
         const m = TW.UI.modal({
-          title: existing ? 'Ubah Agenda Program Kerja Guru Wali' : 'Tambah Agenda Program Kerja Guru Wali',
+          title: existing ? 'Ubah Agenda Program Kerja Guru Wali' : `Tambah Agenda Program (${esc(sem.label)})`,
           headerCls: existing ? 'band-amber' : 'band-brand',
           body: `
             <form id="gwp-form" class="grid gap-3" novalidate>
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-3 gap-3">
+                <div>
+                  <label class="label" for="p-sem">Semester</label>
+                  <select class="input" id="p-sem" name="semester">
+                    <option value="Ganjil" ${(def.semester || 'Ganjil') === 'Ganjil' ? 'selected' : ''}>Semester Ganjil</option>
+                    <option value="Genap" ${def.semester === 'Genap' ? 'selected' : ''}>Semester Genap</option>
+                  </select>
+                </div>
                 <div><label class="label" for="p-per">Periode *</label><input class="input" id="p-per" name="periode" placeholder="Contoh: Tengah Semester" value="${esc(def.periode)}"></div>
-                <div><label class="label" for="p-jdw">Jadwal Pelaksanaan *</label><input class="input" id="p-jdw" name="jadwal" placeholder="Contoh: Oktober" value="${esc(def.jadwal)}"></div>
+                <div><label class="label" for="p-jdw">Jadwal Pelaksanaan *</label><input class="input" id="p-jdw" name="jadwal" placeholder="Contoh: Oktober / Maret" value="${esc(def.jadwal)}"></div>
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -938,6 +961,7 @@ TW.Views.guruwali = {
               throw new Error('Seluruh kolom program kerja wajib diisi.');
             }
             const payload = {
+              semester: v.semester === 'Genap' ? 'Genap' : 'Ganjil',
               periode: v.periode.trim(), jadwal: v.jadwal.trim(),
               tupoksi: v.tupoksi, status: v.status,
               kegiatan: v.kegiatan.trim(), buktiFisik: v.buktiFisik.trim(),
