@@ -340,8 +340,9 @@ TW.App = (() => {
               <span id="tb-crumb" class="font-bold text-slate-800"></span>
             </div>
 
-            <div class="flex items-center gap-2.5">
-              <span id="tb-title" class="truncate text-xs font-bold text-slate-600 lg:hidden"></span>
+            <div class="flex items-center gap-2">
+              <span id="tb-title" class="hidden truncate text-xs font-bold text-slate-600 xs:inline lg:hidden"></span>
+              <button type="button" id="tb-mob-sem" data-sem-toggle class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 px-2 py-1 text-[11px] font-extrabold text-brand sm:hidden" title="Ganti Semester"></button>
               <div id="tb-inst" class="hidden items-center gap-2 sm:flex"></div>
               <button type="button" class="btn btn-ghost btn-sm lg:hidden" ${isBen ? 'data-open-ben-modal aria-label="Sesi dan Sinkronisasi"' : 'data-open-teacher-modal aria-label="Profil dan Pengaturan"'}>${icon(isBen ? 'wallet' : 'sliders-horizontal', 'h-3.5 w-3.5')}</button>
             </div>
@@ -376,6 +377,7 @@ TW.App = (() => {
             </div>
             <button class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200/70" data-drawer-close aria-label="Tutup menu">${icon('x', 'h-5 w-5')}</button>
           </div>
+          <div id="dw-sem-box" class="mb-3 rounded-xl border border-slate-200 bg-white p-2.5"></div>
           <div class="space-y-2.5">
             ${!isBen ? `
               <button type="button" class="drawer-link bg-white py-2.5" data-route="${DASHBOARD_ITEM.id}" data-nav-key="${DASHBOARD_ITEM.key}">
@@ -418,6 +420,16 @@ TW.App = (() => {
           openBendaharaSessionModal();
           return;
         }
+        const semPick = e.target.closest('[data-sem-pick]');
+        if (semPick) {
+          switchSemester(semPick.dataset.semPick);
+          return;
+        }
+        if (e.target.closest('[data-sem-toggle]')) {
+          const cur = TW.DB.getActiveSemester();
+          switchSemester(cur.id === 'Ganjil' ? 'Genap' : 'Ganjil');
+          return;
+        }
         const r = e.target.closest('[data-route]');
         if (r) {
           closeDrawer();
@@ -437,10 +449,23 @@ TW.App = (() => {
 
   const closeDrawer = () => { const d = $('drawer'); if (d) d.hidden = true; };
 
+  function switchSemester(semId) {
+    const cur = TW.DB.getActiveSemester();
+    if (cur.id === semId) return;
+    const next = TW.DB.switchActiveSemester(semId);
+    if (TW.Views.kas) { TW.Views.kas.month = null; TW.Views.kas.programId = null; }
+    if (TW.Views.report) { TW.Views.report.month = null; TW.Views.report.mode = null; }
+    refreshShell();
+    app.render({ keepScroll: true });
+    TW.UI.toast(`Aktif: ${next.label} (${next.rangeLabel})`);
+  }
+
   function refreshShell() {
     const cfg = TW.DB.getSettings();
     const sess = TW.Auth.getSession() || {};
     const isBen = sess.role === 'bendahara';
+    const sem = TW.DB.getActiveSemester();
+    const [semGanjil, semGenap] = TW.DB.getBothSemesters();
     applyTheme(cfg);
     const mini = isMiniSidebar();
 
@@ -458,7 +483,7 @@ TW.App = (() => {
                 <span class="text-base font-extrabold tracking-tight text-white">Teras<span style="color:var(--brand-accent-light)">Wali</span></span>
                 <span class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">${esc(cfg.kelas)}</span>
               </div>
-              <div class="truncate text-xs text-slate-400" title="${esc(cfg.sekolah)}">${esc(cfg.sekolah)}</div>
+              <div class="truncate text-[11px] text-slate-400" title="${esc(cfg.sekolah)} · ${esc(sem.label)}">${esc(sem.shortLabel)}</div>
             </div>
           </div>
           <button type="button" id="sb-collapse-btn" class="sb-collapse-btn" aria-label="${mini ? 'Perluas panel navigasi' : 'Ciutkan panel navigasi'}" title="${mini ? 'Perluas panel navigasi' : 'Ciutkan panel navigasi'}">
@@ -497,12 +522,38 @@ TW.App = (() => {
       mbBrand.innerHTML = `${logo}<div class="min-w-0"><div class="text-sm font-extrabold leading-none text-slate-900">Teras<span class="text-brand">Wali</span></div><div class="truncate text-[11px] text-slate-500">${esc(cfg.sekolah)}</div></div>`;
     }
 
+    const mobSem = $('tb-mob-sem');
+    if (mobSem) {
+      mobSem.innerHTML = `${icon('calendar-range', 'h-3 w-3')} ${esc(sem.id)}`;
+    }
+
+    const dwSem = $('dw-sem-box');
+    if (dwSem) {
+      dwSem.innerHTML = `
+        <div class="mb-1.5 flex items-center justify-between text-[11px]">
+          <span class="font-bold uppercase tracking-wider text-slate-600">Tahun Ajaran ${esc(sem.tp)}</span>
+          <span class="font-mono text-slate-500">${esc(sem.shortRange)}</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          ${[semGanjil, semGenap].map((sm) => `
+            <button type="button" data-sem-pick="${sm.id}" class="rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${sem.id === sm.id ? 'border-brand bg-brand text-white font-bold shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-700 font-semibold'}">
+              <div>Semester ${esc(sm.id)}</div>
+              <div class="text-[10px] ${sem.id === sm.id ? 'text-white/85' : 'text-slate-500'}">${esc(sm.shortRange)}</div>
+            </button>`).join('')}
+        </div>`;
+    }
+
     const tbInst = $('tb-inst');
     if (tbInst) {
       tbInst.innerHTML = `
-        ${cfg.logoInstansi ? `<img src="${esc(cfg.logoInstansi)}" alt="Logo Instansi" title="${esc(cfg.instansi)}" class="h-7 w-7 rounded-md border border-slate-200 bg-white object-contain p-0.5">` : ''}
-        ${cfg.logoSekolah ? `<img src="${esc(cfg.logoSekolah)}" alt="Logo Sekolah" title="${esc(cfg.sekolah)}" class="h-7 w-7 rounded-md border border-slate-200 bg-white object-contain p-0.5">` : ''}
-        <span class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700">${esc(cfg.sekolah)} · <span class="font-mono text-brand">${esc(cfg.kelas)}</span></span>
+        <div class="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-0.5 text-xs" role="group" aria-label="Pilih Semester">
+          <span class="hidden px-2 font-mono text-[11px] font-bold text-slate-500 xl:inline">TA ${esc(sem.tp)}</span>
+          <button type="button" data-sem-pick="Ganjil" title="${esc(semGanjil.label)} (${esc(semGanjil.rangeLabel)})" class="rounded-lg px-2.5 py-1 font-bold transition ${sem.id === 'Ganjil' ? 'bg-brand text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Ganjil</button>
+          <button type="button" data-sem-pick="Genap" title="${esc(semGenap.label)} (${esc(semGenap.rangeLabel)})" class="rounded-lg px-2.5 py-1 font-bold transition ${sem.id === 'Genap' ? 'bg-brand text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}">Genap</button>
+        </div>
+        ${cfg.logoInstansi ? `<img src="${esc(cfg.logoInstansi)}" alt="Logo Instansi" title="${esc(cfg.instansi)}" class="hidden h-7 w-7 rounded-md border border-slate-200 bg-white object-contain p-0.5 md:block">` : ''}
+        ${cfg.logoSekolah ? `<img src="${esc(cfg.logoSekolah)}" alt="Logo Sekolah" title="${esc(cfg.sekolah)}" class="hidden h-7 w-7 rounded-md border border-slate-200 bg-white object-contain p-0.5 md:block">` : ''}
+        <span class="hidden rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 lg:inline-block">${esc(cfg.sekolah)} · <span class="font-mono text-brand">${esc(cfg.kelas)}</span></span>
         ${isBen ? `
           <button type="button" data-open-ben-modal title="Sesi &amp; Sinkronisasi Bendahara" class="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 py-1 pl-2 pr-2.5 text-left shadow-sm transition hover:bg-amber-100/80">
             ${icon('wallet', 'h-3.5 w-3.5 text-amber-700')}
@@ -523,7 +574,7 @@ TW.App = (() => {
     const isBen = role === 'bendahara';
     const k = TW.Engine.kpis();
 
-    const n = isBen ? 0 : TW.DB.all('curhatInbox').filter((c) => c.status === 'Baru').length;
+    const n = isBen ? 0 : (k.curhatBaruAll ?? TW.DB.all('curhatInbox').filter((c) => c.status === 'Baru').length);
     document.querySelectorAll('[data-badge]').forEach((b) => {
       b.textContent = n > 9 ? '9+' : n;
       b.hidden = n === 0;
@@ -535,7 +586,7 @@ TW.App = (() => {
       b.hidden = kp === 0;
     });
 
-    const needAtt = !isBen && k.totalAktif > 0 && k.presensiTerisi === 0;
+    const needAtt = !isBen && k.isTodayInSemester && k.totalAktif > 0 && k.presensiTerisi === 0;
     document.querySelectorAll('[data-att-warn]').forEach((dot) => {
       dot.hidden = !needAtt;
     });
@@ -607,6 +658,7 @@ TW.App = (() => {
   app.updateBadges = updateBadges;
   app.refreshShell = refreshShell;
   app.applyTheme = applyTheme;
+  app.switchSemester = switchSemester;
 
   async function pullAdminCloudData({ notifyEmpty = false } = {}) {
     if (TW.Config?.SYNC_ON_LOAD === false || !TW.DB.getSettings().apiUrl) return;
