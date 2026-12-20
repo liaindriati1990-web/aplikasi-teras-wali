@@ -231,11 +231,12 @@ TW.Views.settings = {
     }
 
     function renderSekolah(pane, cfg) {
+      const [semGanjil, semGenap] = DB.getBothSemesters();
       pane.innerHTML = `
         <section class="card overflow-hidden">
           <div class="band-brand px-5 py-3.5">
-            <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('landmark', 'h-4 w-4')} Profil Instansi, Satuan Pendidikan &amp; Kepala Sekolah</h2>
-            <p class="text-xs opacity-85">Data ini dicantumkan secara otomatis pada kop surat resmi dan bagian pengesahan laporan</p>
+            <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('landmark', 'h-4 w-4')} Profil Instansi, Satuan Pendidikan &amp; Kalender 2 Semester</h2>
+            <p class="text-xs opacity-85">Data ini dicantumkan otomatis pada kop surat resmi serta menentukan periode Semester Ganjil dan Semester Genap</p>
           </div>
           <form id="sk-form" class="grid gap-4 p-5 sm:grid-cols-2" autocomplete="off">
             <div class="sm:col-span-2">
@@ -256,14 +257,34 @@ TW.Views.settings = {
                 <input class="input font-mono" id="s-kel" name="kelas" value="${esc(cfg.kelas)}">
               </div>
             </div>
-            <div>
+            <div class="sm:col-span-2">
               <label class="label" for="s-alm">Alamat Lengkap &amp; Kontak Sekolah</label>
               <input class="input" id="s-alm" name="alamatSekolah" placeholder="Jl. Pendidikan No. … Telp / Pos-el" value="${esc(cfg.alamatSekolah || '')}">
             </div>
-            <div>
-              <label class="label" for="s-ta">Tahun Ajaran / Semester Aktif</label>
-              <input class="input" id="s-ta" name="tahunAjaran" placeholder="2026/2027 · Ganjil" value="${esc(cfg.tahunAjaran || '')}">
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-4 sm:col-span-2">
+              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-extrabold uppercase tracking-wider text-slate-800">Kalender Akademik 2 Semester</div>
+                  <div class="text-xs text-slate-600">Anda juga dapat berpindah cepat antara Semester Ganjil dan Genap langsung dari bilah atas aplikasi.</div>
+                </div>
+                <span class="rounded-full bg-white px-2.5 py-1 font-mono text-xs font-bold text-brand ring-1 ring-slate-200">${esc(cfg.tahunAjaran)}</span>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label class="label" for="s-tp">Tahun Ajaran / Tahun Pelajaran *</label>
+                  <input class="input font-mono" id="s-tp" name="tahunPelajaran" placeholder="2026/2027" value="${esc(cfg.tahunPelajaran || '2026/2027')}">
+                </div>
+                <div>
+                  <label class="label" for="s-sem">Semester Aktif Default *</label>
+                  <select class="input font-semibold" id="s-sem" name="semester">
+                    <option value="Ganjil" ${cfg.semester !== 'Genap' ? 'selected' : ''}>${esc(semGanjil.label)} (${esc(semGanjil.rangeLabel)})</option>
+                    <option value="Genap" ${cfg.semester === 'Genap' ? 'selected' : ''}>${esc(semGenap.label)} (${esc(semGenap.rangeLabel)})</option>
+                  </select>
+                </div>
+              </div>
             </div>
+
             <div class="border-t border-slate-100 pt-3">
               <label class="label" for="s-kep">Nama Kepala Satuan Pendidikan</label>
               <input class="input" id="s-kep" name="namaKepsek" placeholder="Nama Kepala Sekolah, M.Pd." value="${esc(cfg.namaKepsek || '')}">
@@ -273,7 +294,7 @@ TW.Views.settings = {
               <input class="input font-mono" id="s-nipk" name="nipKepsek" placeholder="1975xxxxxxxxxxxxxx" value="${esc(cfg.nipKepsek || '')}">
             </div>
             <div class="sm:col-span-2">
-              <button class="btn btn-primary" type="submit">${icon('save', 'h-4 w-4')} Simpan Identitas Satuan Pendidikan</button>
+              <button class="btn btn-primary" type="submit">${icon('save', 'h-4 w-4')} Simpan Identitas &amp; Kalender Semester</button>
             </div>
           </form>
         </section>`;
@@ -281,19 +302,28 @@ TW.Views.settings = {
       pane.querySelector('#sk-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const v = TW.UI.formValues(e.target);
+        const tpRaw = String(v.tahunPelajaran || '').trim();
+        if (!/^\d{4}\s*\/\s*\d{4}$/.test(tpRaw)) {
+          return TW.UI.toast('Format Tahun Ajaran harus YYYY/YYYY (contoh: 2026/2027).', 'warn');
+        }
+        const [y1, y2] = TW.Utils.parseTahunPelajaran(tpRaw);
         DB.saveSettings({
           instansi: v.instansi.trim(),
           sekolah: v.sekolah.trim() || 'Nama Satuan Pendidikan',
           npsn: v.npsn.trim(),
           kelas: v.kelas.trim() || '-',
           alamatSekolah: v.alamatSekolah.trim(),
-          tahunAjaran: v.tahunAjaran.trim(),
+          tahunPelajaran: `${y1}/${y2}`,
+          semester: v.semester === 'Genap' ? 'Genap' : 'Ganjil',
           namaKepsek: v.namaKepsek.trim(),
           nipKepsek: v.nipKepsek.trim(),
         });
+        if (TW.Views.kas) { TW.Views.kas.month = null; TW.Views.kas.programId = null; }
+        if (TW.Views.report) { TW.Views.report.month = null; }
         TW.App.refreshShell();
         if (!inModal && TW.App.route === 'settings') TW.App.render({ keepScroll: true });
-        TW.UI.toast('Identitas satuan pendidikan berhasil diperbarui.');
+        else renderAll();
+        TW.UI.toast('Identitas satuan pendidikan & kalender semester diperbarui.');
       });
     }
 
