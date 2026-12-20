@@ -10,8 +10,9 @@ TW.Views.kas = {
   search: '',
   ledgerFilterJenis: 'Semua',
   ledgerFilterStatus: 'Semua',
-  ledgerMonth: 'Semua',
+  ledgerMonth: 'semester',
   reportType: 'arus_kas',
+  reportScope: 'semester',
   reportOrient: 'portrait',
   includeKepsek: false,
 
@@ -24,33 +25,39 @@ TW.Views.kas = {
   ],
 
   render(root, params = {}) {
-    const { esc, today, thisMonth, fmtDate, fmtMonth, fmtRp, weeksInMonth, sortDesc, download, compressReceiptImage } = TW.Utils;
+    const { esc, fmtDate, fmtMonth, fmtRp, weeksInMonth, sortDesc, download, compressReceiptImage, inSemester, semesterFromDate } = TW.Utils;
     const { icon, pill, pageHeadHTML, letterheadHTML, kasSignatureBlockHTML, printDoc } = TW.UI;
     const DB = TW.DB;
     const E = TW.Engine;
     const view = this;
 
+    const sem = E.activeSemester();
+    const defDate = E.defaultDate(sem);
+    const defMonth = E.defaultMonth(sem);
+
     if (params.tab && view.TABS.some((t) => t.id === params.tab)) view.tab = params.tab;
-    if (!view.month) view.month = thisMonth();
+    if (!view.month || !inSemester(view.month, sem)) view.month = defMonth;
 
     const cfg = DB.getSettings();
     const isBen = DB.isBendaharaRole();
-    const programs = DB.all('kasPrograms');
+    const allPrograms = DB.all('kasPrograms');
+    const programs = allPrograms.filter((p) => E.programMatchesSemester(p, sem.id));
     if (!view.programId || !programs.some((p) => p.id === view.programId)) {
       view.programId = (programs.find((p) => p.status === 'Aktif') || programs[0])?.id || '';
     }
 
     const sum = E.kasSummary(view.month);
+    const semSum = E.kasSummary(sem.id);
     const pendingBadge = sum.pendingCount + sum.waitingClosingCount;
 
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'wallet',
-        badge: isBen ? 'Akses Bendahara Kelas' : 'Keuangan & Pengawasan Kelas',
+        badge: `${isBen ? 'Akses Bendahara Kelas' : 'Keuangan & Pengawasan Kelas'} · ${sem.label} TA ${sem.tp}`,
         title: `Uang Kas Kelas ${cfg.kelas || ''}`,
         subtitle: isBen
-          ? 'Catat setoran iuran siswa, kelola pemasukan/pengeluaran kas, ajukan verifikasi bulanan, dan cetak laporan resmi.'
-          : 'Kelola program iuran, pantau mutasi kas, setujui pengajuan pengeluaran, dan sahkan tutup buku bulanan bersama Bendahara.',
+          ? `Pembukuan ${sem.label} (${sem.rangeLabel}): catat setoran iuran siswa, mutasi kas, verifikasi bulanan, dan laporan resmi.`
+          : `Pembukuan ${sem.label} (${sem.rangeLabel}): kelola program iuran per semester, saldo bawaan otomatis, persetujuan pengeluaran, dan tutup buku.`,
         actionsHTML: `
           ${!isBen ? `<button type="button" class="btn btn-soft btn-sm" id="kas-add-prog">${icon('settings-2', 'h-3.5 w-3.5')} Program Iuran</button>` : ''}
           <button type="button" class="btn btn-primary btn-sm" id="kas-quick-ledger">${icon('plus', 'h-3.5 w-3.5')} Catat Transaksi</button>`,
@@ -92,16 +99,18 @@ TW.Views.kas = {
       if (isBen) return TW.UI.toast('Hanya Wali Kelas yang dapat mengatur program iuran.', 'warn');
       const existing = progId ? DB.byId('kasPrograms', progId) : null;
       const def = existing || {
+        semester: sem.id,
         nama: '',
         tipe: 'Rutin',
         frekuensi: 'Mingguan',
         nominal: 5000,
-        periodeMulai: thisMonth(),
+        periodeMulai: sem.startMonth,
         batasPersetujuan: 100000,
         bebasIds: '',
         status: 'Aktif',
         catatan: '',
       };
+      const curSemVal = def.semester || semesterFromDate(def.periodeMulai);
       const exemptSet = new Set(DB.parseIdList(def.bebasIds));
       const students = DB.activeStudents();
 
@@ -111,9 +120,19 @@ TW.Views.kas = {
         headerCls: existing ? 'band-amber' : 'band-brand',
         body: `
           <form id="kp-form" class="space-y-3.5" novalidate>
-            <div>
-              <label class="label" for="kp-nama">Nama Program / Jenis Iuran *</label>
-              <input class="input" id="kp-nama" name="nama" placeholder="Contoh: Kas Rutin Mingguan / Dana Kegiatan" value="${esc(def.nama)}" required>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div class="sm:col-span-2">
+                <label class="label" for="kp-nama">Nama Program / Jenis Iuran *</label>
+                <input class="input" id="kp-nama" name="nama" placeholder="Contoh: Kas Rutin Mingguan / Dana Kegiatan" value="${esc(def.nama)}" required>
+              </div>
+              <div>
+                <label class="label" for="kp-sem">Semester Berlaku</label>
+                <select class="input text-xs font-semibold" id="kp-sem" name="semester">
+                  <option value="Ganjil" ${curSemVal === 'Ganjil' ? 'selected' : ''}>Semester Ganjil</option>
+                  <option value="Genap" ${curSemVal === 'Genap' ? 'selected' : ''}>Semester Genap</option>
+                  <option value="Tahunan" ${curSemVal === 'Tahunan' ? 'selected' : ''}>Tahunan (2 Semester)</option>
+                </select>
+              </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-3">
               <div>
@@ -174,6 +193,8 @@ TW.Views.kas = {
 
       const tipeEl = m.$('#kp-tipe');
       const frekEl = m.$('#kp-frek');
+      const semEl = m.$('#kp-sem');
+      const mulaiEl = m.$('#kp-mulai');
       const syncFrek = () => {
         if (tipeEl.value === 'Insidental') {
           frekEl.value = 'Sekali';
@@ -184,6 +205,12 @@ TW.Views.kas = {
         }
       };
       tipeEl.addEventListener('change', syncFrek);
+      if (!existing && semEl && mulaiEl) {
+        semEl.addEventListener('change', () => {
+          const targetSem = E.semesterById(semEl.value === 'Genap' ? 'Genap' : 'Ganjil');
+          mulaiEl.value = targetSem.startMonth;
+        });
+      }
       syncFrek();
 
       m.$('#kp-form').addEventListener('submit', (e) => {
@@ -217,7 +244,7 @@ TW.Views.kas = {
       );
       const isExemptMaster = DB.parseIdList(program.bebasIds).includes(studentId);
       const def = existing || {
-        tanggal: today(),
+        tanggal: defDate,
         nominal: program.nominal,
         status: isExemptMaster ? 'Bebas' : 'Lunas',
         metode: 'Tunai',
@@ -408,7 +435,7 @@ TW.Views.kas = {
               </div>
               <div>
                 <label class="label" for="kb-tgl">Tanggal Setor</label>
-                <input class="input font-mono text-xs" id="kb-tgl" name="tanggal" type="date" value="${today()}">
+                <input class="input font-mono text-xs" id="kb-tgl" name="tanggal" type="date" value="${esc(defDate)}">
               </div>
             </div>
 
@@ -492,7 +519,7 @@ TW.Views.kas = {
       const existing = editId ? DB.byId('kasLedger', editId) : null;
       const limit = DB.getKasApprovalLimit();
       const def = existing || {
-        tanggal: today(),
+        tanggal: defDate,
         jenis: 'Keluar',
         kategori: 'Perlengkapan Kelas',
         uraian: '',
@@ -650,7 +677,7 @@ TW.Views.kas = {
     /* -------------------------- TAB RENDERERS -------------------------- */
 
     function renderRingkasan() {
-      const trend = E.kasMonthlyTrend(6);
+      const trend = E.kasMonthlyTrend(sem);
       const maxBar = Math.max(10000, ...trend.flatMap((t) => [t.masuk, t.keluar]));
       const activeProg = programs.find((p) => p.id === view.programId) || programs[0];
       const students = DB.activeStudents();
@@ -672,11 +699,12 @@ TW.Views.kas = {
       const paidPct = billableCount ? Math.round((paidThisMonth / billableCount) * 100) : 100;
 
       const arrearsList = students.map((s) => {
-        const info = E.studentAllProgramsArrears(s.id, thisMonth());
+        const info = E.studentAllProgramsArrears(s.id, defMonth, sem.id);
         return { student: s, ...info };
       }).filter((x) => x.totalArrears > 0).sort((a, b) => b.totalArrears - a.totalArrears);
 
-      const recentLedger = sortDesc(DB.all('kasLedger')).slice(0, 6);
+      const recentLedger = sortDesc(DB.all('kasLedger').filter((l) => inSemester(l.tanggal, sem))).slice(0, 6);
+      const otherRoutineProgs = allPrograms.filter((p) => p.tipe === 'Rutin' && !E.programMatchesSemester(p, sem.id));
 
       pane.innerHTML = `
         ${(sum.pendingCount > 0 || sum.waitingClosingCount > 0) ? `
@@ -693,45 +721,45 @@ TW.Views.kas = {
         <div class="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
           <div class="card kpi-card p-4 sm:p-5" style="--kpi-accent:var(--brand)">
             <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Saldo Kas Saat Ini</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Saldo Akhir (${esc(sem.shortLabel)})</span>
               <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100/80 text-emerald-700">${icon('wallet', 'h-4 w-4')}</span>
             </div>
-            <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${esc(fmtRp(sum.globalSaldo))}</div>
-            <div class="mt-1 text-xs text-slate-600">Masuk ${esc(fmtRp(sum.globalMasuk))} · Keluar ${esc(fmtRp(sum.globalKeluar))}</div>
+            <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${esc(fmtRp(semSum.saldoAkhir))}</div>
+            <div class="mt-1 text-xs text-slate-600">Saldo Awal ${esc(fmtRp(semSum.saldoAwal))} · Total TA ${esc(fmtRp(semSum.globalSaldo))}</div>
           </div>
 
           <div class="card kpi-card p-4 sm:p-5" style="--kpi-accent:#0284C7">
             <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Pemasukan (${esc(fmtMonth(view.month))})</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Pemasukan ${esc(sem.shortLabel)}</span>
               <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100/80 text-sky-700">${icon('arrow-down-left', 'h-4 w-4')}</span>
             </div>
-            <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${esc(fmtRp(sum.totalMasuk))}</div>
-            <div class="mt-1 text-xs text-slate-600">Iuran ${esc(fmtRp(sum.duesMasuk))} · Lain ${esc(fmtRp(sum.ledgerMasuk))}</div>
+            <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${esc(fmtRp(semSum.totalMasuk))}</div>
+            <div class="mt-1 text-xs text-slate-600">${esc(fmtMonth(view.month))}: ${esc(fmtRp(sum.totalMasuk))}</div>
           </div>
 
           <div class="card kpi-card p-4 sm:p-5" style="--kpi-accent:#E11D48">
             <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Pengeluaran (${esc(fmtMonth(view.month))})</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Pengeluaran ${esc(sem.shortLabel)}</span>
               <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-100/80 text-rose-700">${icon('arrow-up-right', 'h-4 w-4')}</span>
             </div>
-            <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${esc(fmtRp(sum.totalKeluar))}</div>
-            <div class="mt-1 text-xs text-slate-600">${sum.pendingCount ? `${sum.pendingCount} transaksi menunggu ACC` : 'Seluruh pengeluaran tercatat rapi'}</div>
+            <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${esc(fmtRp(semSum.totalKeluar))}</div>
+            <div class="mt-1 text-xs text-slate-600">${sum.pendingCount ? `${sum.pendingCount} transaksi menunggu ACC` : `${esc(fmtMonth(view.month))}: ${esc(fmtRp(sum.totalKeluar))}`}</div>
           </div>
 
           <div class="card kpi-card p-4 sm:p-5" style="--kpi-accent:#D97706">
             <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Partisipasi Iuran</span>
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-600">Partisipasi (${esc(fmtMonth(view.month))})</span>
               <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100/80 text-amber-700">${icon('users', 'h-4 w-4')}</span>
             </div>
             <div class="mt-3 font-mono text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">${paidPct}%</div>
-            <div class="mt-1 text-xs text-slate-600">${paidThisMonth} dari ${billableCount} siswa wajib iuran bulan ini</div>
+            <div class="mt-1 text-xs text-slate-600">${paidThisMonth} dari ${billableCount} siswa wajib iuran</div>
           </div>
         </div>
 
         <section class="card mt-6 overflow-hidden">
           <div class="band-slate flex flex-wrap items-center justify-between gap-2 px-5 py-3">
             <h2 class="flex items-center gap-2 text-sm font-extrabold text-slate-900">
-              ${icon('bar-chart-3', 'h-4 w-4 text-brand')} Arus Kas 6 Bulan Terakhir
+              ${icon('bar-chart-3', 'h-4 w-4 text-brand')} Arus Kas ${esc(sem.label)} (${esc(sem.rangeLabel)})
             </h2>
             <div class="flex items-center gap-4 text-xs text-slate-600">
               <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background:var(--brand)"></span>Pemasukan</span>
@@ -759,18 +787,19 @@ TW.Views.kas = {
         <div class="mt-6 grid gap-5 lg:grid-cols-12">
           <section class="card overflow-hidden lg:col-span-5">
             <div class="band-brand flex items-center justify-between px-5 py-3">
-              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('layers', 'h-4 w-4')} Program Iuran Kas</h2>
+              <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('layers', 'h-4 w-4')} Program Iuran (${esc(sem.shortLabel)})</h2>
               ${!isBen ? `<button type="button" class="btn btn-soft btn-sm" id="kr-add-p">${icon('plus', 'h-3.5 w-3.5')} Tambah</button>` : ''}
             </div>
             <div class="divide-y divide-slate-100">
               ${programs.length ? programs.map((p) => {
                 const exCount = DB.parseIdList(p.bebasIds).length;
+                const pSem = p.semester || semesterFromDate(p.periodeMulai);
                 return `
                   <div class="p-4">
                     <div class="flex items-start justify-between gap-2">
                       <div>
                         <div class="font-bold text-slate-900">${esc(p.nama)}</div>
-                        <div class="mt-1 flex flex-wrap gap-1.5">${pill(p.tipe)} ${pill(p.status)}</div>
+                        <div class="mt-1 flex flex-wrap gap-1.5">${pill(pSem)} ${pill(p.tipe)} ${pill(p.status)}</div>
                       </div>
                       <div class="text-right font-mono text-sm font-extrabold text-brand">${esc(fmtRp(p.nominal))}</div>
                     </div>
@@ -782,7 +811,11 @@ TW.Views.kas = {
                       </div>
                     </div>
                   </div>`;
-              }).join('') : TW.UI.empty('layers', 'Belum terdapat program iuran kas.')}
+              }).join('') : `
+                <div class="p-5 text-center">
+                  ${TW.UI.empty('layers', `Belum terdapat program iuran kas pada ${sem.label}.`)}
+                  ${!isBen && otherRoutineProgs.length ? `<button type="button" class="btn btn-soft btn-sm mt-2" id="kr-clone-prev">${icon('copy', 'h-3.5 w-3.5')} Salin Program Rutin ke ${esc(sem.label)}</button>` : ''}
+                </div>`}
             </div>
           </section>
 
@@ -828,6 +861,28 @@ TW.Views.kas = {
         TW.App.render({ keepScroll: true });
       });
       pane.querySelector('#kr-add-p')?.addEventListener('click', () => openProgramModal(null));
+      pane.querySelector('#kr-clone-prev')?.addEventListener('click', () => {
+        try {
+          otherRoutineProgs.forEach((src) => {
+            DB.saveKasProgram(null, {
+              semester: sem.id,
+              nama: src.nama.replace(/\s*\(Semester\s+(Ganjil|Genap)\)/i, '') + ` (Semester ${sem.id})`,
+              tipe: src.tipe,
+              frekuensi: src.frekuensi,
+              nominal: src.nominal,
+              periodeMulai: sem.startMonth,
+              batasPersetujuan: src.batasPersetujuan,
+              bebasIds: src.bebasIds,
+              status: 'Aktif',
+              catatan: src.catatan,
+            });
+          });
+          TW.UI.toast(`Program rutin berhasil disalin ke ${sem.label}.`);
+          rerender(true);
+        } catch (ex) {
+          TW.UI.toast(ex.message, 'error');
+        }
+      });
       pane.querySelectorAll('[data-edit-prog]').forEach((b) => b.addEventListener('click', () => openProgramModal(b.dataset.editProg)));
       pane.querySelectorAll('[data-open-iuran]').forEach((b) => b.addEventListener('click', () => {
         view.programId = b.dataset.openIuran;
@@ -847,7 +902,7 @@ TW.Views.kas = {
     function renderIuran() {
       const prog = programs.find((p) => p.id === view.programId) || programs[0];
       if (!prog) {
-        pane.innerHTML = `<div class="card p-6">${TW.UI.empty('layers', 'Belum ada program iuran kas.', !isBen ? 'Tambahkan program iuran terlebih dahulu.' : 'Hubungi Wali Kelas untuk membuat program iuran.')}</div>`;
+        pane.innerHTML = `<div class="card p-6">${TW.UI.empty('layers', `Belum ada program iuran kas pada ${sem.label}.`, !isBen ? 'Tambahkan program iuran terlebih dahulu.' : 'Hubungi Wali Kelas untuk membuat program iuran.')}</div>`;
         return;
       }
 
@@ -894,7 +949,7 @@ TW.Views.kas = {
             ${!isOnce ? `
               <div class="sm:w-44">
                 <label class="label" for="ki-month">Bulan Pencatatan</label>
-                <input class="input font-mono text-xs" id="ki-month" type="month" value="${esc(view.month)}">
+                <input class="input font-mono text-xs" id="ki-month" type="month" min="${esc(sem.startMonth)}" max="${esc(sem.endMonth)}" value="${esc(view.month)}">
               </div>` : ''}
             <div class="sm:w-56">
               <label class="label" for="ki-q">Cari Peserta Didik</label>
@@ -926,7 +981,7 @@ TW.Views.kas = {
               </thead>
               <tbody>
                 ${students.length ? students.map((s, idx) => {
-                  const stats = E.studentProgramStats(s.id, prog, thisMonth());
+                  const stats = E.studentProgramStats(s.id, prog, view.month);
                   let monthPaid = 0;
                   if (isOnce) {
                     monthPaid = stats.paid;
@@ -959,7 +1014,8 @@ TW.Views.kas = {
         TW.App.render({ keepScroll: true });
       });
       pane.querySelector('#ki-month')?.addEventListener('change', (e) => {
-        view.month = e.target.value || thisMonth();
+        const picked = e.target.value || defMonth;
+        view.month = inSemester(picked, sem) ? picked : defMonth;
         TW.App.render({ keepScroll: true });
       });
       pane.querySelector('#ki-q').addEventListener('input', (e) => {
@@ -984,11 +1040,14 @@ TW.Views.kas = {
 
     function renderBuku() {
       const ledgerAll = sortDesc(DB.all('kasLedger'));
-      const months = [...new Set(ledgerAll.map((l) => String(l.tanggal || '').slice(0, 7)).filter(Boolean))].sort().reverse();
-      if (view.ledgerMonth !== 'Semua' && !months.includes(view.ledgerMonth)) view.ledgerMonth = 'Semua';
+      const semMonths = sem.months.slice();
+      if (view.ledgerMonth !== 'semester' && view.ledgerMonth !== 'Semua' && !semMonths.includes(view.ledgerMonth)) {
+        view.ledgerMonth = 'semester';
+      }
 
       const rows = ledgerAll.filter((l) => {
-        if (view.ledgerMonth !== 'Semua' && !String(l.tanggal || '').startsWith(view.ledgerMonth)) return false;
+        if (view.ledgerMonth === 'semester' && !inSemester(l.tanggal, sem)) return false;
+        if (view.ledgerMonth !== 'semester' && view.ledgerMonth !== 'Semua' && !String(l.tanggal || '').startsWith(view.ledgerMonth)) return false;
         if (view.ledgerFilterJenis !== 'Semua' && l.jenis !== view.ledgerFilterJenis) return false;
         if (view.ledgerFilterStatus !== 'Semua' && l.statusPersetujuan !== view.ledgerFilterStatus) return false;
         return true;
@@ -999,10 +1058,11 @@ TW.Views.kas = {
           <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div class="grid flex-1 gap-3 sm:grid-cols-3">
               <div>
-                <label class="label" for="kb-m">Bulan</label>
+                <label class="label" for="kb-m">Cakupan Periode</label>
                 <select class="input text-xs" id="kb-m">
-                  <option value="Semua">Semua Bulan</option>
-                  ${months.map((m) => `<option value="${esc(m)}" ${view.ledgerMonth === m ? 'selected' : ''}>${esc(fmtMonth(m))}</option>`).join('')}
+                  <option value="semester" ${view.ledgerMonth === 'semester' ? 'selected' : ''}>${esc(sem.label)} (${esc(sem.shortRange)})</option>
+                  ${semMonths.map((m) => `<option value="${esc(m)}" ${view.ledgerMonth === m ? 'selected' : ''}>— ${esc(fmtMonth(m))}</option>`).join('')}
+                  <option value="Semua" ${view.ledgerMonth === 'Semua' ? 'selected' : ''}>Seluruh TA ${esc(sem.tp)} (Ganjil &amp; Genap)</option>
                 </select>
               </div>
               <div>
@@ -1180,7 +1240,7 @@ TW.Views.kas = {
                 <h2 class="flex items-center gap-2 text-sm font-extrabold">${icon('lock', 'h-4 w-4')} Tutup Buku &amp; Rekonsiliasi Bulanan</h2>
                 <p class="text-xs opacity-85">Bulan berstatus Terkunci melindungi catatan keuangan dari perubahan sepihak</p>
               </div>
-              <input class="input w-40 font-mono text-xs" type="month" id="kt-month" value="${esc(view.month)}">
+              <input class="input w-40 font-mono text-xs" type="month" id="kt-month" min="${esc(sem.startMonth)}" max="${esc(sem.endMonth)}" value="${esc(view.month)}">
             </div>
 
             <div class="space-y-4 p-5">
@@ -1237,16 +1297,17 @@ TW.Views.kas = {
               <div class="band-slate px-5 py-2.5 text-xs font-bold uppercase tracking-wider">Riwayat Tutup Buku</div>
               <div class="scroll-x">
                 <table class="tbl text-xs">
-                  <thead><tr><th>Bulan</th><th class="text-right">Masuk</th><th class="text-right">Keluar</th><th class="text-right">Saldo Akhir</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Bulan</th><th>Semester</th><th class="text-right">Masuk</th><th class="text-right">Keluar</th><th class="text-right">Saldo Akhir</th><th>Status</th></tr></thead>
                   <tbody>
                     ${closings.length ? closings.map((c) => `
                       <tr>
                         <td class="font-semibold">${esc(fmtMonth(c.bulan))}</td>
+                        <td>${pill(semesterFromDate(c.bulan))}</td>
                         <td class="text-right font-mono text-emerald-700">${esc(fmtRp(c.totalMasuk))}</td>
                         <td class="text-right font-mono text-rose-700">${esc(fmtRp(c.totalKeluar))}</td>
                         <td class="text-right font-mono font-bold">${esc(fmtRp(c.saldoAkhir))}</td>
                         <td>${pill(c.status)}</td>
-                      </tr>`).join('') : `<tr><td colspan="5" class="py-4 text-center text-slate-400">Belum terdapat riwayat tutup buku bulanan.</td></tr>`}
+                      </tr>`).join('') : `<tr><td colspan="6" class="py-4 text-center text-slate-400">Belum terdapat riwayat tutup buku bulanan.</td></tr>`}
                   </tbody>
                 </table>
               </div>
@@ -1271,7 +1332,8 @@ TW.Views.kas = {
         } catch (ex) { TW.UI.toast(ex.message, 'error'); }
       }));
       pane.querySelector('#kt-month').addEventListener('change', (e) => {
-        view.month = e.target.value || thisMonth();
+        const picked = e.target.value || defMonth;
+        view.month = inSemester(picked, sem) ? picked : defMonth;
         renderTutup();
       });
       pane.querySelector('#kt-submit')?.addEventListener('click', () => {
@@ -1316,32 +1378,64 @@ TW.Views.kas = {
 
     function renderLaporan() {
       const m = view.month;
-      const mSum = E.kasSummary(m);
+      const isSemScope = view.reportScope === 'semester';
+      const mSum = E.kasSummary(isSemScope ? sem.id : m);
       const prog = programs.find((p) => p.id === view.programId) || programs[0];
-      const monthLedger = DB.all('kasLedger')
-        .filter((l) => String(l.tanggal || '').startsWith(m) && l.statusPersetujuan === 'Disetujui')
-        .sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)));
-      const monthDuesCount = DB.all('kasDues').filter((d) => String(d.tanggal || '').startsWith(m) && d.nominal > 0).length;
+      const periodLabel = isSemScope ? `${sem.label} (${sem.rangeLabel})` : fmtMonth(m);
+      const startRefDate = isSemScope ? sem.startDate : `${m}-01`;
+      const targetYm = isSemScope ? defMonth : m;
 
       const rowsArus = [];
-      if (mSum.duesMasuk > 0) {
-        rowsArus.push({
-          tanggal: `${m}-01`,
-          uraian: `Akumulasi Setoran Iuran Kas Siswa (${monthDuesCount} transaksi setoran pada ${fmtMonth(m)})`,
-          kategori: 'Iuran Kas Siswa',
-          masuk: mSum.duesMasuk,
-          keluar: 0,
+      if (isSemScope) {
+        sem.months.forEach((ym) => {
+          const ymDues = DB.all('kasDues').filter((d) => String(d.tanggal || '').startsWith(ym) && d.nominal > 0);
+          const ymTotal = ymDues.reduce((acc, d) => acc + (Number(d.nominal) || 0), 0);
+          if (ymTotal > 0) {
+            rowsArus.push({
+              tanggal: `${ym}-01`,
+              uraian: `Akumulasi Setoran Iuran Kas Siswa (${ymDues.length} transaksi setoran pada ${fmtMonth(ym)})`,
+              kategori: 'Iuran Kas Siswa',
+              masuk: ymTotal,
+              keluar: 0,
+            });
+          }
+        });
+        DB.all('kasLedger')
+          .filter((l) => inSemester(l.tanggal, sem) && l.statusPersetujuan === 'Disetujui')
+          .forEach((l) => {
+            rowsArus.push({
+              tanggal: l.tanggal,
+              uraian: l.uraian,
+              kategori: l.kategori,
+              masuk: l.jenis === 'Masuk' ? l.nominal : 0,
+              keluar: l.jenis === 'Keluar' ? l.nominal : 0,
+            });
+          });
+        rowsArus.sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)));
+      } else {
+        const monthLedger = DB.all('kasLedger')
+          .filter((l) => String(l.tanggal || '').startsWith(m) && l.statusPersetujuan === 'Disetujui')
+          .sort((a, b) => String(a.tanggal).localeCompare(String(b.tanggal)));
+        const monthDuesCount = DB.all('kasDues').filter((d) => String(d.tanggal || '').startsWith(m) && d.nominal > 0).length;
+        if (mSum.duesMasuk > 0) {
+          rowsArus.push({
+            tanggal: `${m}-01`,
+            uraian: `Akumulasi Setoran Iuran Kas Siswa (${monthDuesCount} transaksi setoran pada ${fmtMonth(m)})`,
+            kategori: 'Iuran Kas Siswa',
+            masuk: mSum.duesMasuk,
+            keluar: 0,
+          });
+        }
+        monthLedger.forEach((l) => {
+          rowsArus.push({
+            tanggal: l.tanggal,
+            uraian: l.uraian,
+            kategori: l.kategori,
+            masuk: l.jenis === 'Masuk' ? l.nominal : 0,
+            keluar: l.jenis === 'Keluar' ? l.nominal : 0,
+          });
         });
       }
-      monthLedger.forEach((l) => {
-        rowsArus.push({
-          tanggal: l.tanggal,
-          uraian: l.uraian,
-          kategori: l.kategori,
-          masuk: l.jenis === 'Masuk' ? l.nominal : 0,
-          keluar: l.jenis === 'Keluar' ? l.nominal : 0,
-        });
-      });
 
       const students = DB.activeStudents();
 
@@ -1352,7 +1446,7 @@ TW.Views.kas = {
               <div>
                 <label class="label" for="klp-type">Jenis Laporan</label>
                 <select class="input text-xs font-semibold" id="klp-type">
-                  <option value="arus_kas" ${view.reportType === 'arus_kas' ? 'selected' : ''}>Laporan Arus Kas Bulanan (LPJ)</option>
+                  <option value="arus_kas" ${view.reportType === 'arus_kas' ? 'selected' : ''}>Laporan Arus Kas (LPJ)</option>
                   <option value="iuran_siswa" ${view.reportType === 'iuran_siswa' ? 'selected' : ''}>Rekap Iuran &amp; Tunggakan Siswa</option>
                 </select>
               </div>
@@ -1364,9 +1458,17 @@ TW.Views.kas = {
                   </select>
                 </div>` : ''}
               <div>
-                <label class="label" for="klp-month">Periode Bulan</label>
-                <input class="input w-40 font-mono text-xs" type="month" id="klp-month" value="${esc(m)}">
+                <label class="label" for="klp-scope">Cakupan Periode</label>
+                <select class="input text-xs font-semibold" id="klp-scope">
+                  <option value="semester" ${isSemScope ? 'selected' : ''}>1 Semester Penuh (${esc(sem.shortLabel)})</option>
+                  <option value="month" ${!isSemScope ? 'selected' : ''}>Per Bulan</option>
+                </select>
               </div>
+              ${!isSemScope ? `
+                <div>
+                  <label class="label" for="klp-month">Periode Bulan</label>
+                  <input class="input w-40 font-mono text-xs" type="month" id="klp-month" min="${esc(sem.startMonth)}" max="${esc(sem.endMonth)}" value="${esc(m)}">
+                </div>` : ''}
               <div>
                 <label class="label" for="klp-orient">Kertas</label>
                 <select class="input w-36 text-xs font-semibold" id="klp-orient">
@@ -1390,13 +1492,13 @@ TW.Views.kas = {
             docTitle: view.reportType === 'arus_kas'
               ? `Laporan Pertanggungjawaban Keuangan Kas Kelas ${cfg.kelas || ''}`
               : `Rekapitulasi Iuran Kas Siswa Kelas ${cfg.kelas || ''}`,
-            docSubtitle: `${view.reportType === 'iuran_siswa' && prog ? `Program: <b>${esc(prog.nama)}</b> · ` : ''}Periode: <b>${esc(fmtMonth(m))}</b> · Tahun Ajaran ${esc(cfg.tahunAjaran || '-')}`,
+            docSubtitle: `${view.reportType === 'iuran_siswa' && prog ? `Program: <b>${esc(prog.nama)}</b> · ` : ''}Periode: <b>${esc(periodLabel)}</b> · Tahun Pelajaran ${esc(sem.tp)}`,
           })}
 
           ${view.reportType === 'arus_kas' ? `
             <div class="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-                <div class="text-slate-500">Saldo Awal Bulan</div>
+                <div class="text-slate-500">Saldo Awal ${isSemScope ? esc(sem.shortLabel) : 'Bulan'}</div>
                 <div class="mt-0.5 font-mono font-bold text-slate-900">${esc(fmtRp(mSum.saldoAwal))}</div>
               </div>
               <div class="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
@@ -1408,7 +1510,7 @@ TW.Views.kas = {
                 <div class="mt-0.5 font-mono font-bold text-rose-700">${esc(fmtRp(mSum.totalKeluar))}</div>
               </div>
               <div class="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-xs">
-                <div class="text-emerald-800">Saldo Akhir Bulan</div>
+                <div class="text-emerald-800">Saldo Akhir ${isSemScope ? esc(sem.shortLabel) : 'Bulan'}</div>
                 <div class="mt-0.5 font-mono font-extrabold text-emerald-950">${esc(fmtRp(mSum.saldoAkhir))}</div>
               </div>
             </div>
@@ -1429,7 +1531,7 @@ TW.Views.kas = {
                 <tbody>
                   <tr>
                     <td class="text-center font-mono text-xs">-</td>
-                    <td class="font-mono text-xs">${esc(fmtDate(`${m}-01`))}</td>
+                    <td class="font-mono text-xs">${esc(fmtDate(startRefDate))}</td>
                     <td class="text-xs">Saldo Awal</td>
                     <td class="font-semibold">Saldo kas bawaan dari periode sebelumnya</td>
                     <td class="text-right font-mono text-xs">-</td>
@@ -1450,12 +1552,12 @@ TW.Views.kas = {
                           <td class="text-right font-mono text-xs text-rose-700">${r.keluar ? esc(fmtRp(r.keluar)) : '-'}</td>
                           <td class="text-right font-mono text-xs font-bold">${esc(fmtRp(run))}</td>
                         </tr>`;
-                    }).join('') : `<tr><td colspan="7" class="py-4 text-center text-xs text-slate-500">Belum terdapat mutasi kas pada bulan ${esc(fmtMonth(m))}.</td></tr>`;
+                    }).join('') : `<tr><td colspan="7" class="py-4 text-center text-xs text-slate-500">Belum terdapat mutasi kas pada periode ${esc(periodLabel)}.</td></tr>`;
                   })()}
                 </tbody>
                 <tfoot>
                   <tr class="bg-slate-50 font-bold">
-                    <td colspan="4" class="text-right text-xs uppercase tracking-wider text-slate-700">Total Mutasi &amp; Saldo Akhir (${esc(fmtMonth(m))})</td>
+                    <td colspan="4" class="text-right text-xs uppercase tracking-wider text-slate-700">Total Mutasi &amp; Saldo Akhir (${esc(isSemScope ? sem.label : fmtMonth(m))})</td>
                     <td class="text-right font-mono text-xs text-emerald-700">${esc(fmtRp(mSum.totalMasuk))}</td>
                     <td class="text-right font-mono text-xs text-rose-700">${esc(fmtRp(mSum.totalKeluar))}</td>
                     <td class="text-right font-mono text-xs text-slate-900">${esc(fmtRp(mSum.saldoAkhir))}</td>
@@ -1470,19 +1572,19 @@ TW.Views.kas = {
                     <th class="w-10 text-center">No</th>
                     <th>NISN</th>
                     <th>Nama Peserta Didik</th>
-                    <th class="text-right">Terbayar (${esc(fmtMonth(m))})</th>
+                    <th class="text-right">Terbayar (${esc(isSemScope ? sem.shortLabel : fmtMonth(m))})</th>
                     <th class="text-right">Total Terbayar</th>
-                    <th class="text-right">Tunggakan s.d. ${esc(fmtMonth(m))}</th>
+                    <th class="text-right">Tunggakan s.d. ${esc(fmtMonth(targetYm))}</th>
                     <th>Keterangan</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${prog && students.length ? students.map((s, i) => {
-                    const stats = E.studentProgramStats(s.id, prog, m);
+                    const stats = E.studentProgramStats(s.id, prog, targetYm);
                     const mPaid = prog.frekuensi === 'Sekali'
                       ? stats.paid
                       : DB.all('kasDues')
-                          .filter((d) => d.programId === prog.id && d.studentId === s.id && String(d.periodeKey || '').startsWith(m))
+                          .filter((d) => d.programId === prog.id && d.studentId === s.id && (isSemScope ? inSemester(String(d.periodeKey || '').slice(0, 7), sem) : String(d.periodeKey || '').startsWith(m)))
                           .reduce((acc, d) => acc + (Number(d.nominal) || 0), 0);
                     return `
                       <tr>
@@ -1504,27 +1606,33 @@ TW.Views.kas = {
 
       pane.querySelector('#klp-type').addEventListener('change', (e) => { view.reportType = e.target.value; renderLaporan(); });
       pane.querySelector('#klp-prog')?.addEventListener('change', (e) => { view.programId = e.target.value; renderLaporan(); });
-      pane.querySelector('#klp-month').addEventListener('change', (e) => { view.month = e.target.value || thisMonth(); renderLaporan(); });
+      pane.querySelector('#klp-scope').addEventListener('change', (e) => { view.reportScope = e.target.value; renderLaporan(); });
+      pane.querySelector('#klp-month')?.addEventListener('change', (e) => {
+        const picked = e.target.value || defMonth;
+        view.month = inSemester(picked, sem) ? picked : defMonth;
+        renderLaporan();
+      });
       pane.querySelector('#klp-orient').addEventListener('change', (e) => { view.reportOrient = e.target.value; });
       pane.querySelector('#klp-kepsek').addEventListener('change', (e) => { view.includeKepsek = e.target.checked; renderLaporan(); });
       pane.querySelector('#klp-print').addEventListener('click', () => printDoc(view.reportOrient));
       pane.querySelector('#klp-csv').addEventListener('click', () => {
+        const fileSuffix = isSemScope ? sem.code : m;
         if (view.reportType === 'arus_kas') {
           const csvRows = [['Tanggal', 'Kategori', 'Uraian', 'Pemasukan', 'Pengeluaran']];
           rowsArus.forEach((r) => csvRows.push([r.tanggal, r.kategori, r.uraian, String(r.masuk), String(r.keluar)]));
           const csv = '\uFEFF' + csvRows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-          download(`laporan-kas-${m}.csv`, csv, 'text/csv;charset=utf-8');
+          download(`laporan-kas-${fileSuffix}.csv`, csv, 'text/csv;charset=utf-8');
         } else if (prog) {
-          const csvRows = [['No', 'NISN', 'Nama', 'Terbayar Bulan Ini', 'Total Terbayar', 'Tunggakan']];
+          const csvRows = [['No', 'NISN', 'Nama', `Terbayar (${isSemScope ? sem.shortLabel : m})`, 'Total Terbayar', 'Tunggakan']];
           students.forEach((s, i) => {
-            const st = E.studentProgramStats(s.id, prog, m);
+            const st = E.studentProgramStats(s.id, prog, targetYm);
             const mPaid = prog.frekuensi === 'Sekali'
               ? st.paid
-              : DB.all('kasDues').filter((d) => d.programId === prog.id && d.studentId === s.id && String(d.periodeKey || '').startsWith(m)).reduce((acc, d) => acc + (Number(d.nominal) || 0), 0);
+              : DB.all('kasDues').filter((d) => d.programId === prog.id && d.studentId === s.id && (isSemScope ? inSemester(String(d.periodeKey || '').slice(0, 7), sem) : String(d.periodeKey || '').startsWith(m))).reduce((acc, d) => acc + (Number(d.nominal) || 0), 0);
             csvRows.push([String(i + 1), s.nisn, s.nama, String(mPaid), String(st.paid), String(st.arrears)]);
           });
           const csv = '\uFEFF' + csvRows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
-          download(`rekap-iuran-kas-${m}.csv`, csv, 'text/csv;charset=utf-8');
+          download(`rekap-iuran-kas-${fileSuffix}.csv`, csv, 'text/csv;charset=utf-8');
         }
       });
       TW.UI.refreshIcons();
