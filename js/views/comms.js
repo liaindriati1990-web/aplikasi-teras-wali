@@ -5,14 +5,17 @@ TW.Views = TW.Views || {};
 TW.Views.comms = {
   title: 'Komunikasi Orang Tua',
   logFilter: '',
+  scope: 'semester',
 
   render(root, params = {}) {
-    const { esc, today, fmtDate, sortDesc, isValidWA } = TW.Utils;
+    const { esc, fmtDate, sortDesc, isValidWA } = TW.Utils;
     const { icon, studentOptions, pageHeadHTML } = TW.UI;
     const DB = TW.DB;
     const E = TW.Engine;
     const view = this;
     const cfg = DB.getSettings();
+    const sem = E.activeSemester();
+    const defDate = E.defaultDate(sem);
 
     const TPL = {
       alpa: { label: '1. Konfirmasi Ketidakhadiran (Alpa)', jenis: 'Konfirmasi Alpa' },
@@ -24,9 +27,9 @@ TW.Views.comms = {
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'messages-square',
-        badge: 'Kemitraan Sekolah dan Orang Tua',
+        badge: `Kemitraan Sekolah & Orang Tua · ${sem.label}`,
         title: 'Komunikasi Orang Tua / Wali',
-        subtitle: 'Pengiriman pesan resmi melalui WhatsApp beserta pencatatan riwayat komunikasi secara otomatis.',
+        subtitle: `Pengiriman pesan resmi WhatsApp beserta pencatatan riwayat komunikasi (${esc(sem.rangeLabel)}).`,
       })}
 
       <section class="card mb-6 overflow-hidden" aria-labelledby="ca-h">
@@ -53,8 +56,12 @@ TW.Views.comms = {
       <section class="card overflow-hidden" aria-labelledby="cb-h">
         <div class="band-slate flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <h2 id="cb-h" class="flex items-center gap-2 text-sm font-extrabold text-slate-900">${icon('history', 'h-4 w-4 text-brand')} B. Riwayat Komunikasi Orang Tua / Wali</h2>
-          <div class="flex w-full gap-2 sm:w-auto">
-            <select class="input text-xs sm:w-56" id="cb-filter" aria-label="Saring peserta didik">${studentOptions({ selectedId: view.logFilter, placeholder: 'Semua peserta didik', includeAll: true })}</select>
+          <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+            <select class="input w-auto text-xs font-semibold" id="cb-scope" aria-label="Cakupan Semester">
+              <option value="semester" ${view.scope === 'semester' ? 'selected' : ''}>${esc(sem.label)}</option>
+              <option value="all" ${view.scope === 'all' ? 'selected' : ''}>Seluruh TA ${esc(sem.tp)}</option>
+            </select>
+            <select class="input text-xs sm:w-52" id="cb-filter" aria-label="Saring peserta didik">${studentOptions({ selectedId: view.logFilter, placeholder: 'Semua peserta didik', includeAll: true })}</select>
             <button class="btn btn-soft btn-sm" id="cb-add">${icon('plus', 'h-3.5 w-3.5')} Tambah Catatan</button>
           </div>
         </div>
@@ -88,7 +95,7 @@ TW.Views.comms = {
         html = `<div><label class="label" for="x-detail">Hal yang Diapresiasi</label><input class="input" id="x-detail" placeholder="Contoh: prestasi lomba atau sikap teladan di kelas…" value="${esc(prev('x-detail') || '')}"></div>`;
       } else if (t === 'undangan') {
         html = `<div class="grid grid-cols-2 gap-3">
-            <div><label class="label" for="x-tgl">Tanggal Pertemuan</label><input class="input font-mono text-xs" type="date" id="x-tgl" value="${esc(prev('x-tgl') || today())}"></div>
+            <div><label class="label" for="x-tgl">Tanggal Pertemuan</label><input class="input font-mono text-xs" type="date" id="x-tgl" value="${esc(prev('x-tgl') || defDate)}"></div>
             <div><label class="label" for="x-jam">Waktu (WIB)</label><input class="input font-mono text-xs" type="time" id="x-jam" value="${esc(prev('x-jam') || '09:00')}"></div>
           </div>
           <div><label class="label" for="x-perlu">Agenda / Keperluan</label><input class="input" id="x-perlu" placeholder="Contoh: pembahasan perkembangan belajar peserta didik" value="${esc(prev('x-perlu') || 'pembahasan perkembangan belajar peserta didik')}"></div>`;
@@ -155,7 +162,7 @@ TW.Views.comms = {
       const jenis = TPL[tplEl.value].jenis;
       try {
         DB.insert('parentComms', {
-          tanggal: today(), studentId: s.id, jenis, via: 'WhatsApp',
+          tanggal: defDate, studentId: s.id, jenis, via: 'WhatsApp',
           ringkasanHasil: `Pesan WhatsApp (${jenis}) telah dikirim kepada orang tua/wali. Menunggu konfirmasi.`,
         });
       } catch (ex) { return TW.UI.toast(ex.message, 'error'); }
@@ -169,7 +176,7 @@ TW.Views.comms = {
       const existing = editId ? DB.byId('parentComms', editId) : null;
       const def = existing || {
         studentId: view.logFilter && DB.student(view.logFilter)?.status === 'Aktif' ? view.logFilter : '',
-        tanggal: today(),
+        tanggal: defDate,
         via: 'WhatsApp',
         jenis: 'Konfirmasi Alpa',
         ringkasanHasil: '',
@@ -210,7 +217,7 @@ TW.Views.comms = {
     }
 
     function drawLog() {
-      const rows = sortDesc(DB.all('parentComms')).filter((c) => !view.logFilter || c.studentId === view.logFilter);
+      const rows = sortDesc(E.filterByScope(DB.all('parentComms'), view.scope)).filter((c) => !view.logFilter || c.studentId === view.logFilter);
       $('#cb-table tbody').innerHTML = rows.length ? rows.map((c) => `
         <tr>
           <td class="whitespace-nowrap font-mono text-xs">${esc(fmtDate(c.tanggal))}</td>
@@ -229,6 +236,7 @@ TW.Views.comms = {
       TW.UI.refreshIcons();
     }
 
+    $('#cb-scope').addEventListener('change', (e) => { view.scope = e.target.value; drawLog(); });
     $('#cb-filter').addEventListener('change', (e) => { view.logFilter = e.target.value; drawLog(); });
     $('#cb-add').addEventListener('click', () => openCommModal(null));
     $('#cb-table tbody').addEventListener('click', async (e) => {
