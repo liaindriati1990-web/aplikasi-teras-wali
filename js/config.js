@@ -9,7 +9,7 @@ window.TW = window.TW || {};
 TW.Config = {
   /* 1. IDENTITAS INSTANSI, SATUAN PENDIDIKAN & WALI KELAS */
   APP_NAME: 'TerasWali',
-  APP_VERSION: '2.4.0',
+  APP_VERSION: '2.4.1',
   INSTANSI: 'Pemerintah Daerah / Dinas Pendidikan',
   SEKOLAH: 'SMP Negeri 1 Nusantara',
   NPSN: '20219401',
@@ -42,7 +42,7 @@ TW.Config = {
   LOCKOUT_MS: 30000,             // Durasi penguncian sementara dalam milidetik (30.000 = 30 detik)
 
   /* 3. LAYANAN BACKEND GOOGLE SHEETS (Google Apps Script Web App) */
-  GAS_WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbwoIsCRiU7CbC5NAnQrrMIryfR9GeYceiS0yldLI_JJ8s-FpYqa7Zen_YcyCyy3DVBLtA/exec',
+  GAS_WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbxF9TPoD1cpItGczT_CCB2LpSjpeWwnE3wDjAVLfTUrQtuARwzn7-XfwEKHjOXJadIqQg/exec',
   SYNC_TOKEN: '',                // Opsional: samakan dengan SECRET_TOKEN pada apps-script/Code.gs
   AUTO_SYNC: true,               // Otomatis mengirim pembaruan ke server saat menyimpan data
   SYNC_ON_LOAD: true,            // Otomatis mengambil pembaruan dari server saat aplikasi dibuka
