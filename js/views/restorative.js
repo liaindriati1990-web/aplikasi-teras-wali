@@ -5,14 +5,16 @@ TW.Views = TW.Views || {};
 TW.Views.restorative = {
   title: 'Pembinaan & Tindak Lanjut',
   filter: 'Semua',
+  scope: 'semester',
   editingId: null,
 
   render(root, params = {}) {
-    const { esc, today, fmtDate, sortDesc } = TW.Utils;
+    const { esc, fmtDate, sortDesc } = TW.Utils;
     const { icon, pill, studentOptions, pageHeadHTML } = TW.UI;
     const DB = TW.DB;
     const view = this;
     const E = TW.Engine;
+    const sem = E.activeSemester();
 
     const editing = view.editingId ? DB.byId('restorativeLogs', view.editingId) : null;
     const preTriggered = !editing && params.studentId && params.tanggal
@@ -20,7 +22,7 @@ TW.Views.restorative = {
 
     const def = editing || {
       studentId: params.studentId || '',
-      tanggal: params.tanggal || today(),
+      tanggal: params.tanggal || E.defaultDate(sem),
       pemicu: preTriggered,
       kesepakatan: '',
       status: 'Proses',
@@ -29,9 +31,9 @@ TW.Views.restorative = {
     root.innerHTML = `
       ${pageHeadHTML({
         iconName: 'handshake',
-        badge: 'Pendekatan Disiplin Positif',
+        badge: `Pendekatan Disiplin Positif · ${sem.label}`,
         title: 'Pembinaan & Tindak Lanjut',
-        subtitle: 'Pencatatan permasalahan dan kesepakatan perbaikan perilaku peserta didik secara terstruktur.',
+        subtitle: `Pencatatan permasalahan dan kesepakatan perbaikan peserta didik (${esc(sem.rangeLabel)}).`,
       })}
       <div class="grid gap-5 lg:grid-cols-5">
         <section class="card h-fit overflow-hidden lg:col-span-2">
@@ -57,7 +59,10 @@ TW.Views.restorative = {
 
         <section class="lg:col-span-3">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700">Riwayat Pembinaan &amp; Kesepakatan</h2>
+            <select id="rs-scope" class="input w-auto py-1.5 text-xs font-semibold" aria-label="Cakupan Semester">
+              <option value="semester" ${view.scope === 'semester' ? 'selected' : ''}>${esc(sem.label)}</option>
+              <option value="all" ${view.scope === 'all' ? 'selected' : ''}>Seluruh TA ${esc(sem.tp)}</option>
+            </select>
             <div class="tab-bar" id="rs-tabs">
               ${['Semua', 'Proses', 'Selesai'].map((f) => `<button type="button" class="tab ${view.filter === f ? 'active' : ''}" data-f="${f}">${f}</button>`).join('')}
             </div>
@@ -68,7 +73,7 @@ TW.Views.restorative = {
 
     const list = root.querySelector('#rs-list');
     const draw = () => {
-      const rows = sortDesc(DB.all('restorativeLogs')).filter((r) => view.filter === 'Semua' || r.status === view.filter);
+      const rows = sortDesc(E.filterByScope(DB.all('restorativeLogs'), view.scope)).filter((r) => view.filter === 'Semua' || r.status === view.filter);
       list.innerHTML = rows.length ? rows.map((r) => `
         <article class="card p-4 ${view.editingId === r.id ? 'ring-2 ring-amber-400' : ''}">
           <div class="flex flex-wrap items-start justify-between gap-2">
@@ -91,6 +96,11 @@ TW.Views.restorative = {
     root.querySelector('#rs-cancel')?.addEventListener('click', () => {
       view.editingId = null;
       TW.App.render({ keepScroll: true });
+    });
+
+    root.querySelector('#rs-scope').addEventListener('change', (e) => {
+      view.scope = e.target.value;
+      draw();
     });
 
     root.querySelector('#rs-tabs').addEventListener('click', (e) => {
