@@ -14,7 +14,7 @@ TW.StudentMode = {
   },
 
   render(root, sessionOrId, { onLogout }) {
-    const { esc, fmtDate, fmtTTL, sortDesc } = TW.Utils;
+    const { esc, fmtDate, fmtTTL, sortDesc, fmtRp, inSemester, semesterFromDate } = TW.Utils;
     const { icon, ATT, attPill, pill, brandCrestSVG } = TW.UI;
     const DB = TW.DB;
     const E = TW.Engine;
@@ -24,26 +24,33 @@ TW.StudentMode = {
     const s = isRemote ? sessionOrId.portalData?.student : DB.student(isSessionObj ? sessionOrId.studentId : sessionOrId);
     if (!s) { onLogout(); return; }
 
+    let selectedSemId = DB.getActiveSemester().id;
+
     function drawPortal() {
       const cfg = DB.getSettings();
+      const [semGanjil, semGenap] = DB.getBothSemesters();
+      const schoolActiveSem = DB.getActiveSemester();
+      const selectedSem = selectedSemId === 'Genap' ? semGenap : semGanjil;
+      const refYm = E.defaultMonth(selectedSem);
+
       const attList = isRemote ? (sessionOrId.portalData?.attendance || []) : DB.byStudent('attendance', s.id);
-      const sum = E.summaryFromRecords(attList);
+      const semAttList = attList.filter((a) => inSemester(a.tanggal, selectedSem));
+      const sum = E.summaryFromRecords(semAttList, 'all');
       const l = E.lightFor(sum.A);
       const kasData = isRemote
         ? (sessionOrId.portalData?.kas || null)
         : (typeof DB.buildLocalStudentKasBundle === 'function' ? DB.buildLocalStudentKasBundle(s.id) : null);
-      const { fmtRp, thisMonth } = TW.Utils;
       const msgs = {
         green: 'Tingkat kehadiran Anda terjaga dengan baik. Pertahankan kedisiplinan belajar Anda.',
-        yellow: 'Tercatat 2 kali ketidakhadiran tanpa keterangan (Alpa). Harap menyampaikan pemberitahuan kepada wali kelas apabila berhalangan hadir.',
-        red: 'Tercatat 3 kali atau lebih ketidakhadiran tanpa keterangan (Alpa). Silakan menghubungi wali kelas untuk melaksanakan sesi pembinaan.',
+        yellow: 'Tercatat 2 kali ketidakhadiran tanpa keterangan (Alpa) pada semester ini. Harap menyampaikan pemberitahuan kepada wali kelas apabila berhalangan hadir.',
+        red: 'Tercatat 3 kali atau lebih ketidakhadiran tanpa keterangan (Alpa) pada semester ini. Silakan menghubungi wali kelas untuk melaksanakan sesi pembinaan.',
       };
       const bannerCls = {
         green: 'border-emerald-700 bg-[#0A2E26] text-white',
         yellow: 'border-amber-600 bg-[#3B2506] text-white',
         red: 'border-red-700 bg-[#3B0D11] text-white',
       }[l.key];
-      const recent = sortDesc(attList).slice(0, 10);
+      const recent = sortDesc(semAttList).slice(0, 10);
 
       const getMyCurhats = () => sortDesc(
         isRemote
@@ -76,16 +83,31 @@ TW.StudentMode = {
         <main class="mx-auto max-w-2xl space-y-5 px-4 py-6 pb-12">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div>
-              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Peserta Didik Aktif</p>
+              <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Peserta Didik Aktif · TA ${esc(selectedSem.tp)}</p>
               <h1 class="text-2xl font-extrabold text-slate-900">${esc(s.nama)}</h1>
             </div>
             <span class="rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-600">NISN ${esc(s.nisn)}</span>
           </div>
 
+          <div class="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm" role="tablist" aria-label="Pilih Semester Akademik">
+            ${[semGanjil, semGenap].map((sm) => {
+              const active = sm.id === selectedSem.id;
+              const isSchoolActive = sm.id === schoolActiveSem.id;
+              return `
+                <button type="button" role="tab" data-sm-sem="${sm.id}" aria-selected="${active}" class="flex flex-col items-start rounded-xl px-3.5 py-2 text-left transition ${active ? 'bg-emerald-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}">
+                  <div class="flex w-full items-center justify-between gap-1.5">
+                    <span class="text-xs font-extrabold">${esc(sm.label)}</span>
+                    ${isSchoolActive ? `<span class="rounded-full px-1.5 py-0.5 text-[10px] font-bold ${active ? 'bg-emerald-400/20 text-emerald-200' : 'bg-emerald-50 text-emerald-700'}">Aktif</span>` : ''}
+                  </div>
+                  <span class="mt-0.5 font-mono text-[11px] ${active ? 'text-emerald-100/90' : 'text-slate-400'}">${esc(sm.shortRange)}</span>
+                </button>`;
+            }).join('')}
+          </div>
+
           <section class="card overflow-hidden" aria-labelledby="sm-att">
             <div class="border-b ${bannerCls} p-5">
               <div class="flex items-center justify-between gap-3">
-                <h2 id="sm-att" class="text-xs font-bold uppercase tracking-wider opacity-85">Rekapitulasi Kehadiran Pribadi</h2>
+                <h2 id="sm-att" class="text-xs font-bold uppercase tracking-wider opacity-85">Rekapitulasi Kehadiran · ${esc(selectedSem.label)}</h2>
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-xs font-bold">
                   <span class="status-dot ${l.dotCls}"></span>Status ${l.name}
                 </span>
@@ -104,13 +126,13 @@ TW.StudentMode = {
 
             <div class="border-t border-slate-100 px-4 pb-4 pt-3">
               <div class="mb-2 flex items-center justify-between text-xs text-slate-600">
-                <span class="font-semibold">10 Catatan Presensi Terakhir</span>
+                <span class="font-semibold">10 Catatan Presensi Terakhir (${esc(selectedSem.shortLabel)})</span>
                 <span class="font-mono font-semibold text-slate-800">Persentase Hadir: ${sum.pct === null ? '-' : sum.pct + '%'}</span>
               </div>
               <div class="flex flex-wrap gap-1.5">
                 ${recent.length
                   ? recent.map((a) => `<span class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50/70 px-2 py-1 text-xs">${esc(fmtDate(a.tanggal))} ${attPill(a.status)}</span>`).join('')
-                  : '<span class="text-sm text-slate-400">Belum terdapat catatan presensi.</span>'}
+                  : `<span class="text-sm text-slate-400">Belum terdapat catatan presensi pada ${esc(selectedSem.label)}.</span>`}
               </div>
             </div>
           </section>
@@ -140,15 +162,15 @@ TW.StudentMode = {
                 </div>
 
                 <div>
-                  <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Status Iuran Pribadi Anda</h3>
+                  <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Status Iuran Pribadi (${esc(selectedSem.label)})</h3>
                   <div class="space-y-2">
                     ${(() => {
-                      const progs = (kasData.programs || []).filter((p) => p.status !== 'Selesai');
-                      if (!progs.length) return '<div class="text-xs text-slate-500">Belum terdapat program iuran kas aktif.</div>';
+                      const progs = (kasData.programs || []).filter((p) => p.status !== 'Selesai' && E.programMatchesSemester(p, selectedSem.id));
+                      if (!progs.length) return `<div class="text-xs text-slate-500">Belum terdapat program iuran kas aktif pada ${esc(selectedSem.label)}.</div>`;
                       return progs.map((p) => {
                         const exempt = DB.parseIdList(p.bebasIds).includes(s.id);
                         const myPaid = (kasData.myDues || []).filter((d) => d.programId === p.id).reduce((acc, d) => acc + (Number(d.nominal) || 0), 0);
-                        const periods = E.programPeriods ? E.programPeriods(p, thisMonth()) : [];
+                        const periods = E.programPeriods ? E.programPeriods(p, refYm) : [];
                         const expected = exempt ? 0 : periods.length * (Number(p.nominal) || 0);
                         const arrears = exempt ? 0 : Math.max(0, expected - myPaid);
                         return `
@@ -166,31 +188,38 @@ TW.StudentMode = {
                   </div>
                 </div>
 
-                ${(kasData.myDues || []).length ? `
-                  <div>
-                    <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Riwayat Setoran Terakhir Anda</h3>
-                    <div class="flex flex-wrap gap-1.5">
-                      ${sortDesc(kasData.myDues).slice(0, 8).map((d) => `
-                        <span class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
-                          <b>${esc(d.labelPeriode || d.periodeKey)}</b>
-                          <span class="font-mono text-emerald-700">${d.status === 'Bebas' ? 'Bebas' : esc(fmtRp(d.nominal))}</span>
-                        </span>`).join('')}
-                    </div>
-                  </div>` : ''}
+                ${(() => {
+                  const semProgIds = new Set((kasData.programs || []).filter((p) => E.programMatchesSemester(p, selectedSem.id)).map((p) => p.id));
+                  const semDues = sortDesc((kasData.myDues || []).filter((d) => semProgIds.has(d.programId) || inSemester(d.tanggal, selectedSem)));
+                  return semDues.length ? `
+                    <div>
+                      <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Riwayat Setoran Anda (${esc(selectedSem.shortLabel)})</h3>
+                      <div class="flex flex-wrap gap-1.5">
+                        ${semDues.slice(0, 8).map((d) => `
+                          <span class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
+                            <b>${esc(d.labelPeriode || d.periodeKey)}</b>
+                            <span class="font-mono text-emerald-700">${d.status === 'Bebas' ? 'Bebas' : esc(fmtRp(d.nominal))}</span>
+                          </span>`).join('')}
+                      </div>
+                    </div>` : '';
+                })()}
 
                 <div>
-                  <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Transparansi Pengeluaran Kas Kelas</h3>
-                  ${(kasData.recentExpenses || []).length ? `
-                    <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                      ${kasData.recentExpenses.slice(0, 6).map((ex) => `
-                        <div class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-                          <div class="min-w-0">
-                            <div class="truncate font-semibold text-slate-800">${esc(ex.uraian)}</div>
-                            <div class="text-[11px] text-slate-500">${esc(fmtDate(ex.tanggal))} · ${esc(ex.kategori)}</div>
-                          </div>
-                          <span class="shrink-0 font-mono font-bold text-rose-700">-${esc(fmtRp(ex.nominal))}</span>
-                        </div>`).join('')}
-                    </div>` : '<div class="text-xs text-slate-500">Belum terdapat catatan pengeluaran kas kelas.</div>'}
+                  <h3 class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Transparansi Pengeluaran (${esc(selectedSem.shortLabel)})</h3>
+                  ${(() => {
+                    const semExpenses = (kasData.recentExpenses || []).filter((ex) => inSemester(ex.tanggal, selectedSem));
+                    return semExpenses.length ? `
+                      <div class="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                        ${semExpenses.slice(0, 6).map((ex) => `
+                          <div class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                            <div class="min-w-0">
+                              <div class="truncate font-semibold text-slate-800">${esc(ex.uraian)}</div>
+                              <div class="text-[11px] text-slate-500">${esc(fmtDate(ex.tanggal))} · ${esc(ex.kategori)}</div>
+                            </div>
+                            <span class="shrink-0 font-mono font-bold text-rose-700">-${esc(fmtRp(ex.nominal))}</span>
+                          </div>`).join('')}
+                      </div>` : `<div class="text-xs text-slate-500">Belum terdapat catatan pengeluaran kas kelas pada ${esc(selectedSem.label)}.</div>`;
+                  })()}
                 </div>` : '<div class="text-xs text-slate-500">Data transparansi kas kelas belum tersedia di server.</div>'}
             </div>
           </section>
@@ -253,7 +282,7 @@ TW.StudentMode = {
           <article class="p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-xs text-slate-600">${esc(fmtDate(c.tanggal, true))} · Topik: <b>${esc(c.topik)}</b></div>
-              ${pill(c.status)}
+              <div class="flex items-center gap-1.5">${pill(semesterFromDate(c.tanggal))} ${pill(c.status)}</div>
             </div>
             <p class="mt-2 whitespace-pre-line rounded-xl bg-slate-50 p-3 text-sm text-slate-800">${esc(c.pesan)}</p>
             ${c.catatanSolusi ? `
@@ -265,6 +294,14 @@ TW.StudentMode = {
       }
 
       $('#sm-out').addEventListener('click', onLogout);
+
+      root.querySelectorAll('[data-sm-sem]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (selectedSemId === btn.dataset.smSem) return;
+          selectedSemId = btn.dataset.smSem;
+          drawPortal();
+        });
+      });
 
       $('#sm-refresh')?.addEventListener('click', async () => {
         const btn = $('#sm-refresh');
