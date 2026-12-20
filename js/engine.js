@@ -1,9 +1,10 @@
-/* TerasWali — Engine: kalkulasi turunan, indikator status kehadiran, & rekapitulasi tren */
+/* TerasWali — Engine: kalkulasi turunan dua semester (Ganjil & Genap), indikator kehadiran, & kas */
 window.TW = window.TW || {};
 
 TW.Engine = (() => {
   const DB = TW.DB;
-  const { esc, today, thisMonth, toISO } = TW.Utils;
+  const U = TW.Utils;
+  const { esc, today, thisMonth, toISO } = U;
 
   const LIGHTS = {
     green: {
@@ -36,20 +37,67 @@ TW.Engine = (() => {
     return `<span class="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold ring-1 ring-inset ${l.badge}"><span class="status-dot ${l.dotCls}"></span>${l.name}${showHint ? `<span class="font-normal opacity-85">· ${l.hint}</span>` : ''}</span>`;
   };
 
-  function dateCutoff30d() {
-    const d = new Date();
+  /* ---------------- KALENDER AKADEMIK 2 SEMESTER ---------------- */
+  function activeSemester() {
+    return DB.getActiveSemester();
+  }
+
+  function semesterById(semId) {
+    const tp = DB.getSettings().tahunPelajaran || '2026/2027';
+    return U.semesterInfo(semId, tp);
+  }
+
+  function firstWeekday(ym) {
+    const [y, m] = String(ym).split('-').map(Number);
+    const d = new Date(y, (m || 1) - 1, 1);
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+    return toISO(d);
+  }
+
+  function defaultMonth(semObj = activeSemester()) {
+    const cur = thisMonth();
+    if (U.inSemester(cur, semObj)) return cur;
+    return cur < semObj.startMonth ? semObj.startMonth : semObj.endMonth;
+  }
+
+  function defaultDate(semObj = activeSemester()) {
+    const tdy = today();
+    if (U.inSemester(tdy, semObj)) return tdy;
+    return tdy < semObj.startDate ? firstWeekday(semObj.startMonth) : semObj.endDate;
+  }
+
+  function dateCutoff30d(refDate = defaultDate()) {
+    const d = U.parseISO(refDate);
     d.setDate(d.getDate() - 30);
     return toISO(d);
   }
 
   function matchesPeriod(tanggal, period) {
     if (!period || period === 'all') return true;
-    if (period === 'month') return String(tanggal || '').startsWith(thisMonth());
-    if (period === '30d') return String(tanggal || '') >= dateCutoff30d();
-    return String(tanggal || '').startsWith(period);
+    const t = String(tanggal || '');
+    if (!t) return false;
+    if (period === 'semester') return U.inSemester(t, activeSemester());
+    if (period === 'Ganjil' || period === 'Genap') return U.inSemester(t, semesterById(period));
+    if (period === 'month') return t.startsWith(defaultMonth());
+    if (period === '30d') {
+      const sem = activeSemester();
+      return U.inSemester(t, sem) && t >= dateCutoff30d(defaultDate(sem)) && t <= defaultDate(sem);
+    }
+    return t.startsWith(period);
   }
 
-  function summaryFromRecords(records, period = null) {
+  function filterByScope(records, scope = 'semester', dateKey = 'tanggal') {
+    if (!Array.isArray(records)) return [];
+    if (!scope || scope === 'all') return records.slice();
+    if (scope === 'Ganjil' || scope === 'Genap') {
+      const sem = semesterById(scope);
+      return records.filter((r) => U.inSemester(r?.[dateKey], sem));
+    }
+    const sem = activeSemester();
+    return records.filter((r) => U.inSemester(r?.[dateKey], sem));
+  }
+
+  function summaryFromRecords(records, period = 'semester') {
     const res = { H: 0, S: 0, I: 0, A: 0, total: 0, pct: null };
     (records || []).forEach((a) => {
       if (!matchesPeriod(a.tanggal, period)) return;
@@ -62,7 +110,7 @@ TW.Engine = (() => {
     return res;
   }
 
-  function summary(studentId, period = null) {
+  function summary(studentId, period = 'semester') {
     return summaryFromRecords(DB.byStudent('attendance', studentId), period);
   }
 
@@ -89,7 +137,7 @@ TW.Engine = (() => {
     return `<span class="font-semibold text-slate-900">${nameHTML(c.studentId)}</span>`;
   }
 
-  function zones(period = 'month') {
+  function zones(period = 'semester') {
     const rlogs = DB.all('restorativeLogs');
     const comms = DB.all('parentComms');
 
@@ -120,11 +168,11 @@ TW.Engine = (() => {
     };
   }
 
-  function attendanceTrend(limit = 10) {
+  function attendanceTrend(limit = 10, semObj = activeSemester()) {
     const aktifIds = new Set(DB.activeStudents().map((s) => s.id));
     const byDate = new Map();
     DB.all('attendance').forEach((a) => {
-      if (!aktifIds.has(a.studentId) || !a.tanggal) return;
+      if (!aktifIds.has(a.studentId) || !a.tanggal || !U.inSemester(a.tanggal, semObj)) return;
       if (!byDate.has(a.tanggal)) byDate.set(a.tanggal, { date: a.tanggal, H: 0, S: 0, I: 0, A: 0, total: 0 });
       const bucket = byDate.get(a.tanggal);
       if (bucket[a.status] !== undefined) {
@@ -144,7 +192,8 @@ TW.Engine = (() => {
     });
   }
 
-  function kasSummary(month = null) {
+  /* ---------------- KEUANGAN KAS KELAS (BULANAN & SEMESTER) ---------------- */
+  function kasSummary(periodOrMonth = null) {
     const dues = DB.all('kasDues');
     const ledger = DB.all('kasLedger');
     const closings = DB.all('kasClosings');
@@ -158,26 +207,39 @@ TW.Engine = (() => {
     const globalIn = globalDues + globalLedgerIn;
     const globalSaldo = globalIn - globalOut;
 
-    const ym = month || thisMonth();
-    const cutoff = `${ym}-01`;
-    const beforeDues = dues.filter((d) => String(d.tanggal || '') < cutoff).reduce((s, d) => s + (Number(d.nominal) || 0), 0);
-    const beforeLedgerIn = approved.filter((l) => l.jenis === 'Masuk' && String(l.tanggal || '') < cutoff).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
-    const beforeOut = approved.filter((l) => l.jenis === 'Keluar' && String(l.tanggal || '') < cutoff).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
+    let cutoffStart = '';
+    let matchFn = null;
+    let ym = '';
+
+    if (periodOrMonth === 'Ganjil' || periodOrMonth === 'Genap' || periodOrMonth === 'semester') {
+      const sem = periodOrMonth === 'semester' ? activeSemester() : semesterById(periodOrMonth);
+      ym = sem.id;
+      cutoffStart = sem.startDate;
+      matchFn = (tgl) => U.inSemester(tgl, sem);
+    } else {
+      ym = /^\d{4}-\d{2}$/.test(String(periodOrMonth || '')) ? String(periodOrMonth) : defaultMonth();
+      cutoffStart = `${ym}-01`;
+      matchFn = (tgl) => String(tgl || '').startsWith(ym);
+    }
+
+    const beforeDues = dues.filter((d) => String(d.tanggal || '') < cutoffStart).reduce((s, d) => s + (Number(d.nominal) || 0), 0);
+    const beforeLedgerIn = approved.filter((l) => l.jenis === 'Masuk' && String(l.tanggal || '') < cutoffStart).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
+    const beforeOut = approved.filter((l) => l.jenis === 'Keluar' && String(l.tanggal || '') < cutoffStart).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
     const saldoAwal = beforeDues + beforeLedgerIn - beforeOut;
 
-    const monthDues = dues.filter((d) => String(d.tanggal || '').startsWith(ym)).reduce((s, d) => s + (Number(d.nominal) || 0), 0);
-    const monthLedgerIn = approved.filter((l) => l.jenis === 'Masuk' && String(l.tanggal || '').startsWith(ym)).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
-    const monthOut = approved.filter((l) => l.jenis === 'Keluar' && String(l.tanggal || '').startsWith(ym)).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
-    const monthIn = monthDues + monthLedgerIn;
-    const saldoAkhir = saldoAwal + monthIn - monthOut;
+    const periodDues = dues.filter((d) => matchFn(d.tanggal)).reduce((s, d) => s + (Number(d.nominal) || 0), 0);
+    const periodLedgerIn = approved.filter((l) => l.jenis === 'Masuk' && matchFn(l.tanggal)).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
+    const periodOut = approved.filter((l) => l.jenis === 'Keluar' && matchFn(l.tanggal)).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
+    const periodIn = periodDues + periodLedgerIn;
+    const saldoAkhir = saldoAwal + periodIn - periodOut;
 
     return {
       ym,
       saldoAwal,
-      duesMasuk: monthDues,
-      ledgerMasuk: monthLedgerIn,
-      totalMasuk: monthIn,
-      totalKeluar: monthOut,
+      duesMasuk: periodDues,
+      ledgerMasuk: periodLedgerIn,
+      totalMasuk: periodIn,
+      totalKeluar: periodOut,
       saldoAkhir,
       globalMasuk: globalIn,
       globalKeluar: globalOut,
@@ -188,23 +250,18 @@ TW.Engine = (() => {
     };
   }
 
-  function kasMonthlyTrend(limit = 6) {
-    const nowYm = thisMonth();
-    const [y, m] = nowYm.split('-').map(Number);
-    const months = [];
-    for (let i = limit - 1; i >= 0; i--) {
-      const dt = new Date(y, (m - 1) - i, 1);
-      const ym = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-      months.push(ym);
-    }
+  function kasMonthlyTrend(semObj = activeSemester()) {
+    const months = (semObj && Array.isArray(semObj.months))
+      ? semObj.months
+      : activeSemester().months;
     const dues = DB.all('kasDues');
     const approved = DB.all('kasLedger').filter((l) => l.statusPersetujuan === 'Disetujui');
+    const shortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     return months.map((ym) => {
       const inDues = dues.filter((d) => String(d.tanggal || '').startsWith(ym)).reduce((s, d) => s + (Number(d.nominal) || 0), 0);
       const inLed = approved.filter((l) => l.jenis === 'Masuk' && String(l.tanggal || '').startsWith(ym)).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
       const out = approved.filter((l) => l.jenis === 'Keluar' && String(l.tanggal || '').startsWith(ym)).reduce((s, l) => s + (Number(l.nominal) || 0), 0);
       const [yr, mo] = ym.split('-');
-      const shortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
       return {
         ym,
         label: `${shortNames[Math.max(0, Number(mo) - 1)]} ${yr.slice(-2)}`,
@@ -230,26 +287,42 @@ TW.Engine = (() => {
     return out;
   }
 
-  function programPeriods(program, upToYm = thisMonth()) {
+  function programMatchesSemester(program, semId) {
+    if (!program || !semId || semId === 'all') return true;
+    if (program.semester === 'Tahunan') return true;
+    const pSem = program.semester || U.semesterFromDate(program.periodeMulai);
+    return pSem === semId;
+  }
+
+  function programCapEndMonth(program) {
+    const tp = DB.getSettings().tahunPelajaran || '2026/2027';
+    if (program.semester === 'Ganjil') return U.semesterInfo('Ganjil', tp).endMonth;
+    if (program.semester === 'Genap' || program.semester === 'Tahunan') return U.semesterInfo('Genap', tp).endMonth;
+    return U.semesterInfo(U.semesterFromDate(program.periodeMulai), tp).endMonth;
+  }
+
+  function programPeriods(program, upToYm = defaultMonth()) {
     if (!program) return [];
     if (program.frekuensi === 'Sekali') {
       return [{ key: 'once', label: 'Sekali Bayar', short: 'Sekali' }];
     }
-    const start = program.periodeMulai || upToYm;
-    const months = monthRange(start, upToYm);
+    const capEnd = programCapEndMonth(program);
+    const targetEnd = upToYm && upToYm < capEnd ? upToYm : capEnd;
+    const start = program.periodeMulai || targetEnd;
+    const months = monthRange(start, targetEnd);
     if (program.frekuensi === 'Bulanan') {
-      return months.map((ym) => ({ key: ym, label: TW.Utils.fmtMonth(ym), short: ym }));
+      return months.map((ym) => ({ key: ym, label: U.fmtMonth(ym), short: ym }));
     }
     const out = [];
     months.forEach((ym) => {
-      TW.Utils.weeksInMonth(ym).forEach((w) => {
-        out.push({ key: w.key, label: `${TW.Utils.fmtMonth(ym)} · ${w.short}`, short: `${w.short} (${ym})` });
+      U.weeksInMonth(ym).forEach((w) => {
+        out.push({ key: w.key, label: `${U.fmtMonth(ym)} · ${w.short}`, short: `${w.short} (${ym})` });
       });
     });
     return out;
   }
 
-  function studentProgramStats(studentId, program, upToYm = thisMonth()) {
+  function studentProgramStats(studentId, program, upToYm = defaultMonth()) {
     if (!program) return { isExempt: false, paid: 0, expected: 0, arrears: 0, periods: [] };
     const exemptIds = DB.parseIdList(program.bebasIds);
     const isExempt = exemptIds.includes(studentId);
@@ -271,8 +344,8 @@ TW.Engine = (() => {
     return { isExempt, paid, expected, arrears, unpaidCount, periods, dueByKey };
   }
 
-  function studentAllProgramsArrears(studentId, upToYm = thisMonth()) {
-    const programs = DB.all('kasPrograms').filter((p) => p.status === 'Aktif');
+  function studentAllProgramsArrears(studentId, upToYm = defaultMonth(), semFilter = activeSemester().id) {
+    const programs = DB.all('kasPrograms').filter((p) => p.status === 'Aktif' && programMatchesSemester(p, semFilter));
     let totalArrears = 0;
     let totalPaid = 0;
     const details = [];
@@ -288,25 +361,34 @@ TW.Engine = (() => {
   }
 
   function kpis() {
+    const sem = activeSemester();
     const aktif = DB.activeStudents();
     const aktifIds = new Set(aktif.map((s) => s.id));
-    const todayRecs = DB.all('attendance').filter((a) => a.tanggal === today() && aktifIds.has(a.studentId));
-    const kas = kasSummary();
+    const refDay = U.inSemester(today(), sem) ? today() : defaultDate(sem);
+    const todayRecs = DB.all('attendance').filter((a) => a.tanggal === refDay && aktifIds.has(a.studentId));
+    const kas = kasSummary('semester');
     return {
+      semester: sem,
+      refDay,
+      isTodayInSemester: U.inSemester(today(), sem),
       totalAktif: aktif.length,
       hadirHariIni: todayRecs.filter((a) => a.status === 'H').length,
       presensiTerisi: todayRecs.length,
-      curhatBaru: DB.all('curhatInbox').filter((c) => c.status === 'Baru').length,
-      tindakAktif: DB.all('restorativeLogs').filter((r) => r.status === 'Proses').length,
+      curhatBaru: DB.all('curhatInbox').filter((c) => c.status === 'Baru' && U.inSemester(c.tanggal, sem)).length,
+      curhatBaruAll: DB.all('curhatInbox').filter((c) => c.status === 'Baru').length,
+      tindakAktif: DB.all('restorativeLogs').filter((r) => r.status === 'Proses' && U.inSemester(r.tanggal, sem)).length,
       dampinganAktif: DB.activeMentees().length,
-      kasSaldo: kas.globalSaldo,
+      kasSaldo: kas.saldoAkhir,
+      kasGlobalSaldo: kas.globalSaldo,
       kasPending: kas.pendingCount + kas.waitingClosingCount,
     };
   }
 
   return {
-    LIGHTS, lightFor, lightBadge, summary, summaryFromRecords,
+    LIGHTS, lightFor, lightBadge,
+    activeSemester, semesterById, defaultMonth, defaultDate, filterByScope,
+    summary, summaryFromRecords,
     nameHTML, nameText, menteeHTML, senderHTML, zones, attendanceTrend, kpis,
-    kasSummary, kasMonthlyTrend, programPeriods, studentProgramStats, studentAllProgramsArrears,
+    kasSummary, kasMonthlyTrend, programMatchesSemester, programPeriods, studentProgramStats, studentAllProgramsArrears,
   };
 })();
