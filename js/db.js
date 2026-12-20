@@ -1617,7 +1617,16 @@ TW.DB = (() => {
     if (json.ok === false) {
       const errText = String(json.error || 'Permintaan ditolak oleh server.');
       if (/Aksi tidak dikenali|Permintaan tidak dikenali/i.test(errText)) {
-        throw new Error('Layanan Apps Script masih menggunakan versi lama. Salin ulang apps-script/Code.gs terbaru dan lakukan Deploy ulang.');
+        const shortUrl = String(url || '').replace(/^https:\/\/script\.google\.com\/macros\/s\//, '').replace(/\/exec.*$/, '');
+        const tail = shortUrl.length > 14 ? `…${shortUrl.slice(-12)}/exec` : url;
+        let verInfo = 'versi lama';
+        try {
+          const cap = await checkServerCapabilities(url);
+          if (cap.ok && cap.version) verInfo = `v${cap.version}`;
+        } catch (_) {}
+        throw new Error(
+          `Server Apps Script (${tail}) masih menjalankan kode ${verInfo} (belum v2.4.0). Pastikan di editor Apps Script: (1) hanya ada 1 berkas .gs (hapus berkas lama jika ganda), (2) tekan Ctrl+S (Simpan Proyek) hingga titik oranye hilang SEBELUM klik Deploy, lalu (3) pilih Deploy → Manage deployments → Edit → Version: "New version" → Deploy.`
+        );
       }
       throw new Error(errText);
     }
